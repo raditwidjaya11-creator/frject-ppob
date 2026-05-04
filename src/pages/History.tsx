@@ -10,8 +10,7 @@ import {
   ArrowRight,
   Receipt as ReceiptIcon
 } from "lucide-react";
-import { collection, query, where, orderBy, onSnapshot } from "firebase/firestore";
-import { db } from "../lib/firebase";
+import { supabase } from "../lib/supabase";
 import { useAuth } from "../contexts/AuthContext";
 import { Transaction } from "../types";
 import { motion } from "motion/react";
@@ -32,24 +31,32 @@ export default function History() {
   useEffect(() => {
     if (!profile?.uid) return;
     
-    const q = query(
-      collection(db, "transactions"),
-      where("userId", "==", profile.uid)
-    );
-
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const trx = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Transaction));
-      // Sort client-side to avoid complex indexes
-      const sortedTrx = trx.sort((a, b) => {
-        const timeA = a.createdAt?.toDate?.()?.getTime() || 0;
-        const timeB = b.createdAt?.toDate?.()?.getTime() || 0;
-        return timeB - timeA;
-      });
-      setTransactions(sortedTrx);
+    const fetchTransactions = async () => {
+      const { data, error } = await supabase
+        .from('transactions')
+        .select('*')
+        .eq('userId', profile.uid)
+        .order('createdAt', { ascending: false });
+      
+      if (data) {
+        setTransactions(data as Transaction[]);
+      }
       setLoading(false);
-    });
+    };
 
-    return () => unsubscribe();
+    fetchTransactions();
+
+    // Subscribe to changes
+    const channel = supabase
+      .channel('history-changes')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'transactions', filter: `userId=eq.${profile.uid}` }, () => {
+        fetchTransactions();
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, [profile?.uid]);
 
   if (isAdmin) {
@@ -68,7 +75,7 @@ export default function History() {
     doc.text("FORSDIPAY INVOICE", 20, 20);
     doc.setFontSize(12);
     doc.text(`Ref ID: ${trx.refId}`, 20, 35);
-    doc.text(`Tanggal: ${format(trx.createdAt.toDate(), "d PPP p", { locale: id })}`, 20, 45);
+    doc.text(`Tanggal: ${format(new Date(trx.createdAt), "d PPP p", { locale: id })}`, 20, 45);
     doc.text(`Produk: ${trx.productName}`, 20, 60);
     doc.text(`Target: ${trx.targetAccount}`, 20, 70);
     doc.text(`Status: ${trx.status.toUpperCase()}`, 20, 80);
@@ -129,8 +136,8 @@ export default function History() {
               ) : filteredTransactions.length > 0 ? filteredTransactions.map((trx) => (
                 <tr key={trx.id} className="hover:bg-white/5 transition-colors group">
                   <td className="px-6 py-5">
-                    <p className="text-sm font-bold text-white">{format(trx.createdAt?.toDate?.() || new Date(), "d MMM yyyy")}</p>
-                    <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">{format(trx.createdAt?.toDate?.() || new Date(), "HH:mm")}</p>
+                    <p className="text-sm font-bold text-white">{format(new Date(trx.createdAt), "d MMM yyyy")}</p>
+                    <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">{format(new Date(trx.createdAt), "HH:mm")}</p>
                   </td>
                   <td className="px-6 py-5">
                     <p className="text-sm font-bold text-white group-hover:text-indigo-400 transition-colors">{trx.productName}</p>

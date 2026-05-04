@@ -1,7 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
-import { onAuthStateChanged, User } from "firebase/auth";
-import { doc, getDoc, onSnapshot } from "firebase/firestore";
-import { auth, db } from "../lib/firebase";
+import { User } from "@supabase/supabase-js";
+import { supabase } from "../lib/supabase";
 import { UserProfile, Balance } from "../types";
 
 interface AuthContextType {
@@ -31,29 +30,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      setUser(firebaseUser);
-      
-      if (firebaseUser) {
-        // Listen to profile changes
-        const profileUnsub = onSnapshot(doc(db, "users", firebaseUser.uid), (docSnap) => {
-          if (docSnap.exists()) {
-            setProfile(docSnap.data() as UserProfile);
-          }
-        });
-
-        // Listen to balance changes
-        const balanceUnsub = onSnapshot(doc(db, "balances", firebaseUser.uid), (docSnap) => {
-          if (docSnap.exists()) {
-            setBalance(docSnap.data() as Balance);
-          }
-        });
-
+    // Check initial session
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setUser(session?.user ?? null);
+      if (session?.user) {
+        fetchProfile(session.user.id);
+      } else {
         setLoading(false);
-        return () => {
-          profileUnsub();
-          balanceUnsub();
-        };
+      }
+    });
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+      const newUser = session?.user ?? null;
+      setUser(newUser);
+      
+      if (newUser) {
+        fetchProfile(newUser.id);
       } else {
         setProfile(null);
         setBalance(null);
@@ -61,8 +53,61 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     });
 
-    return () => unsubscribe();
+    return () => {
+      subscription.unsubscribe();
+    };
   }, []);
+
+  const fetchProfile = async (uid: string) => {
+    try {
+      // Get Profile
+      const { data: profileData, error: profileError } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('uid', uid)
+        .single();
+      
+      if (profileData) {
+        setProfile(profileData as UserProfile);
+      }
+
+      // Get Balance
+      const { data: balanceData, error: balanceError } = await supabase
+        .from('balances')
+        .select('*')
+        .eq('userId', uid)
+        .single();
+      
+      if (balanceData) {
+        setBalance(balanceData as Balance);
+      }
+
+      // Real-time subscriptions
+      const profileChannel = supabase
+        .channel(`profile-${uid}`)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles', filter: `uid=eq.${uid}` }, payload => {
+          setProfile(payload.new as UserProfile);
+        })
+        .subscribe();
+
+      const balanceChannel = supabase
+        .channel(`balance-${uid}`)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'balances', filter: `userId=eq.${uid}` }, payload => {
+          setBalance(payload.new as Balance);
+        })
+        .subscribe();
+
+      setLoading(false);
+
+      return () => {
+        supabase.removeChannel(profileChannel);
+        supabase.removeChannel(balanceChannel);
+      };
+    } catch (err) {
+      console.error('Error fetching profile:', err);
+      setLoading(false);
+    }
+  };
 
   const value = {
     user,

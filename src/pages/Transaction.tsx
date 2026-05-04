@@ -12,9 +12,8 @@ import {
   CreditCard,
   Target
 } from "lucide-react";
-import { collection, addDoc, serverTimestamp, doc, updateDoc, increment } from "firebase/firestore";
-import { db } from "../lib/firebase";
 import { useAuth } from "../contexts/AuthContext";
+import { supabase } from "../lib/supabase";
 import { Product, Transaction as TransactionType } from "../types";
 import { motion, AnimatePresence } from "motion/react";
 
@@ -102,7 +101,7 @@ export default function Transaction() {
 
       const responseData = res.data.data;
 
-      // 2. Log to Firestore
+      // 2. Log to Supabase
       const trxData: any = {
         userId: profile.uid,
         productId: selectedProduct.code,
@@ -118,18 +117,25 @@ export default function Transaction() {
         vendorRef: responseData.sn || "",
         sn: responseData.sn || "",
         message: responseData.message || "",
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp()
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
       };
 
-      await addDoc(collection(db, "transactions"), trxData);
+      const { error: trxError } = await supabase.from('transactions').insert([trxData]);
+      if (trxError) throw trxError;
 
       // 3. Deduct Balance if pending/success
       if (responseData.status !== "Gagal") {
-        await updateDoc(doc(db, "balances", profile.uid), {
-          amount: increment(-totalPrice),
-          updatedAt: serverTimestamp()
-        });
+        // Use RPC for atomic decrement if available, or simple update
+        const { error: balanceError } = await supabase
+          .from('balances')
+          .update({ 
+            amount: (balance?.amount || 0) - totalPrice,
+            updatedAt: new Date().toISOString()
+          })
+          .eq('userId', profile.uid);
+        
+        if (balanceError) throw balanceError;
         setSuccess(true);
       } else {
         setError(responseData.message || "Transaksi gagal dari vendor.");

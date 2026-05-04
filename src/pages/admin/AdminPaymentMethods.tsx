@@ -11,20 +11,7 @@ import {
   Banknote,
   X
 } from "lucide-react";
-import { 
-  collection, 
-  query, 
-  orderBy, 
-  onSnapshot, 
-  addDoc, 
-  updateDoc, 
-  deleteDoc, 
-  doc, 
-  serverTimestamp,
-  where,
-  getDocs
-} from "firebase/firestore";
-import { db } from "../../lib/firebase";
+import { supabase } from "../../lib/supabase";
 import { PaymentMethod } from "../../types";
 import { motion, AnimatePresence } from "motion/react";
 
@@ -38,14 +25,31 @@ export default function AdminPaymentMethods() {
   const [error, setError] = useState("");
   const [notif, setNotif] = useState({ show: false, message: "", type: "success" });
 
+  const fetchMethods = async () => {
+    const { data } = await supabase
+      .from('payment_methods')
+      .select('*')
+      .order('createdAt', { ascending: false });
+    
+    if (data) {
+      setMethods(data as PaymentMethod[]);
+    }
+    setLoading(false);
+  };
+
   useEffect(() => {
-    const q = query(collection(db, "payment_methods"), orderBy("createdAt", "desc"));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as PaymentMethod));
-      setMethods(data);
-      setLoading(false);
-    });
-    return () => unsubscribe();
+    fetchMethods();
+
+    const channel = supabase
+      .channel('payment-methods-admin-changes')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'payment_methods' }, () => {
+        fetchMethods();
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, []);
 
   const showNotification = (message: string, type: "success" | "error" = "success") => {
@@ -76,12 +80,12 @@ export default function AdminPaymentMethods() {
 
     // Check for duplicates if it's a new method
     if (!currentMethod.id) {
-        const q = query(
-            collection(db, "payment_methods"), 
-            where("accountNumber", "==", currentMethod.accountNumber)
-        );
-        const snapshot = await getDocs(q);
-        if (!snapshot.empty) {
+        const { data, error } = await supabase
+            .from('payment_methods')
+            .select('id')
+            .eq('accountNumber', currentMethod.accountNumber);
+        
+        if (data && data.length > 0) {
             setError("Nomor rekening sudah terdaftar");
             return false;
         }
@@ -97,19 +101,30 @@ export default function AdminPaymentMethods() {
     try {
       if (currentMethod?.id) {
         // Update
-        const docRef = doc(db, "payment_methods", currentMethod.id);
-        await updateDoc(docRef, {
-          ...currentMethod,
-          updatedAt: serverTimestamp()
-        });
+        const { error } = await supabase
+          .from('payment_methods')
+          .update({
+            bankName: currentMethod.bankName,
+            accountNumber: currentMethod.accountNumber,
+            accountHolder: currentMethod.accountHolder,
+            isActive: currentMethod.isActive,
+            updatedAt: new Date().toISOString()
+          })
+          .eq('id', currentMethod.id);
+        
+        if (error) throw error;
         showNotification("Rekening berhasil diperbarui");
       } else {
         // Create
-        await addDoc(collection(db, "payment_methods"), {
-          ...currentMethod,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
-        });
+        const { error } = await supabase
+          .from('payment_methods')
+          .insert([{
+            ...currentMethod,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+          }]);
+        
+        if (error) throw error;
         showNotification("Rekening berhasil ditambahkan");
       }
       setIsModalOpen(false);
@@ -122,11 +137,15 @@ export default function AdminPaymentMethods() {
 
   const toggleStatus = async (method: PaymentMethod) => {
     try {
-      const docRef = doc(db, "payment_methods", method.id);
-      await updateDoc(docRef, {
-        isActive: !method.isActive,
-        updatedAt: serverTimestamp()
-      });
+      const { error } = await supabase
+        .from('payment_methods')
+        .update({
+          isActive: !method.isActive,
+          updatedAt: new Date().toISOString()
+        })
+        .eq('id', method.id);
+      
+      if (error) throw error;
       showNotification(`Rekening ${!method.isActive ? 'diaktifkan' : 'dinonaktifkan'}`);
     } catch (err: any) {
       showNotification("Gagal mengubah status: " + err.message, "error");
@@ -136,7 +155,12 @@ export default function AdminPaymentMethods() {
   const handleDelete = async (id: string) => {
     if (!window.confirm("Apakah Anda yakin ingin menghapus rekening ini?")) return;
     try {
-      await deleteDoc(doc(db, "payment_methods", id));
+      const { error } = await supabase
+        .from('payment_methods')
+        .delete()
+        .eq('id', id);
+      
+      if (error) throw error;
       showNotification("Rekening berhasil dihapus");
     } catch (err: any) {
       showNotification("Gagal menghapus rekening: " + err.message, "error");

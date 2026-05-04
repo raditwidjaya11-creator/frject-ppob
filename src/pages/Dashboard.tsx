@@ -13,9 +13,7 @@ import {
   Receipt as ReceiptIcon
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
-import { signOut } from "firebase/auth";
-import { collection, query, where, orderBy, limit, onSnapshot } from "firebase/firestore";
-import { auth, db } from "../lib/firebase";
+import { supabase } from "../lib/supabase";
 import { Transaction } from "../types";
 import { Link, Navigate } from "react-router-dom";
 import { motion } from "motion/react";
@@ -45,7 +43,7 @@ export default function Dashboard() {
 
   const handleLogout = async () => {
     try {
-      await signOut(auth);
+      await supabase.auth.signOut();
     } catch (error) {
       console.error("Logout failed:", error);
     }
@@ -54,43 +52,51 @@ export default function Dashboard() {
   useEffect(() => {
     if (!profile?.uid) return;
     
-    // Fetch all user transactions for stats
-    const allTrxQuery = query(
-      collection(db, "transactions"),
-      where("userId", "==", profile.uid),
-      where("status", "==", "success")
-    );
+    const fetchStats = async () => {
+      const { data, error } = await supabase
+        .from('transactions')
+        .select('*')
+        .eq('userId', profile.uid)
+        .eq('status', 'success');
+      
+      if (data) {
+        let profit = 0;
+        let expenses = 0;
+        data.forEach(d => {
+          profit += (d.markup || 0);
+          expenses += (d.totalPrice || 0);
+        });
+        setUserStats(prev => ({ ...prev, totalProfit: profit, totalExpenses: expenses }));
+      }
+    };
 
-    const unsubscribeStats = onSnapshot(allTrxQuery, (snapshot) => {
-      let profit = 0;
-      let expenses = 0;
-      snapshot.docs.forEach(doc => {
-        const d = doc.data() as Transaction;
-        profit += (d.markup || 0);
-        expenses += (d.totalPrice || 0);
-      });
-      setUserStats(prev => ({ ...prev, totalProfit: profit, totalExpenses: expenses }));
-    });
+    const fetchRecent = async () => {
+      const { data, error } = await supabase
+        .from('transactions')
+        .select('*')
+        .eq('userId', profile.uid)
+        .order('createdAt', { ascending: false })
+        .limit(5);
+      
+      if (data) {
+        setRecentTransactions(data as Transaction[]);
+      }
+    };
 
-    const recentTrxQuery = query(
-      collection(db, "transactions"),
-      where("userId", "==", profile.uid)
-    );
+    fetchStats();
+    fetchRecent();
 
-    const unsubscribeRecent = onSnapshot(recentTrxQuery, (snapshot) => {
-      const trx = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Transaction));
-      // Sort client-side to avoid index error
-      const sortedTrx = trx.sort((a, b) => {
-        const timeA = a.createdAt?.toDate?.()?.getTime() || 0;
-        const timeB = b.createdAt?.toDate?.()?.getTime() || 0;
-        return timeB - timeA;
-      }).slice(0, 5);
-      setRecentTransactions(sortedTrx);
-    });
+    // Subscribe to new transactions
+    const channel = supabase
+      .channel('dashboard-changes')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'transactions', filter: `userId=eq.${profile.uid}` }, () => {
+        fetchStats();
+        fetchRecent();
+      })
+      .subscribe();
 
     return () => {
-      unsubscribeStats();
-      unsubscribeRecent();
+      supabase.removeChannel(channel);
     };
   }, [profile?.uid]);
 

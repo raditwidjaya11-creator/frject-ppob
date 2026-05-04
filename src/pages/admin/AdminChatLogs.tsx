@@ -11,16 +11,7 @@ import {
   Filter,
   ChevronLeft
 } from "lucide-react";
-import { 
-  collection, 
-  query, 
-  orderBy, 
-  onSnapshot, 
-  deleteDoc, 
-  doc, 
-  updateDoc 
-} from "firebase/firestore";
-import { db } from "../../lib/firebase";
+import { supabase } from "../../lib/supabase";
 import { ChatLog } from "../../types";
 import { motion, AnimatePresence } from "motion/react";
 
@@ -32,34 +23,59 @@ export default function AdminChatLogs() {
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
 
+  const fetchLogs = async () => {
+    const { data } = await supabase
+      .from('chat_logs')
+      .select('*')
+      .order('createdAt', { ascending: false });
+    
+    if (data) {
+      setLogs(data as ChatLog[]);
+    }
+    setLoading(false);
+  };
+
   useEffect(() => {
     setCurrentPage(1);
   }, [searchTerm, filter]);
 
   useEffect(() => {
-    const q = query(collection(db, "chat_logs"), orderBy("createdAt", "desc"));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as ChatLog));
-      setLogs(data);
-      setLoading(false);
-    });
-    return () => unsubscribe();
+    fetchLogs();
+
+    const channel = supabase
+      .channel('chat-logs-changes')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_logs' }, () => {
+        fetchLogs();
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, []);
 
   const handleDelete = async (id: string) => {
     if (!window.confirm("Hapus log chat ini?")) return;
     try {
-      await deleteDoc(doc(db, "chat_logs", id));
+      const { error } = await supabase
+        .from('chat_logs')
+        .delete()
+        .eq('id', id);
+      
+      if (error) throw error;
     } catch (err: any) {
-      alert("Gagal menghapus: " + err.message);
+      alert("Hapus gagal: " + err.message);
     }
   };
 
   const markReplied = async (id: string) => {
     try {
-      await updateDoc(doc(db, "chat_logs", id), {
-        status: "replied"
-      });
+      const { error } = await supabase
+        .from('chat_logs')
+        .update({ status: "replied" })
+        .eq('id', id);
+      
+      if (error) throw error;
     } catch (err: any) {
       alert("Gagal memperbarui: " + err.message);
     }
@@ -148,7 +164,7 @@ export default function AdminChatLogs() {
                       <span className="text-white font-bold tracking-tight">{log.userEmail}</span>
                       <span className="text-[10px] font-black text-slate-600 uppercase tracking-widest flex items-center gap-1">
                           <Clock size={10} />
-                          {log.createdAt?.toDate ? log.createdAt.toDate().toLocaleString('id-ID') : 'Baru saja'}
+                          {log.createdAt ? new Date(log.createdAt).toLocaleString('id-ID') : 'Baru saja'}
                       </span>
                    </div>
                    <p className="text-slate-400 font-bold text-sm bg-white/5 p-3 rounded-xl border border-white/5 mt-2 italic shadow-inner">

@@ -92,7 +92,7 @@ export const Receipt = ({ transaction, isOpen, onClose }: ReceiptProps) => {
                 <div className="border-t border-dashed border-slate-300 pt-4 space-y-2">
                   <div className="flex justify-between text-[10px]">
                     <span>WAKTU</span>
-                    <span className="font-bold">{format(transaction.createdAt?.toDate?.() || new Date(), "dd/MM/yyyy HH:mm:ss")}</span>
+                    <span className="font-bold">{format(new Date(transaction.createdAt || Date.now()), "dd/MM/yyyy HH:mm:ss")}</span>
                   </div>
                   <div className="flex justify-between text-[10px]">
                     <span>REF ID</span>

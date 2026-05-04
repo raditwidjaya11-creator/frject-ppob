@@ -1,7 +1,6 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { signInWithEmailAndPassword } from "firebase/auth";
-import { auth } from "../lib/firebase";
+import { supabase } from "../lib/supabase";
 import { LogIn, Lock, Mail, Eye, EyeOff } from "lucide-react";
 import { Logo } from "../components/Logo";
 
@@ -18,7 +17,12 @@ export default function Login() {
     setLoading(true);
     setError("");
     try {
-      await signInWithEmailAndPassword(auth, email, password);
+      const { data, error: loginError } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+      
+      if (loginError) throw loginError;
       navigate("/");
     } catch (err: any) {
       setError(err.message || "Failed to login");

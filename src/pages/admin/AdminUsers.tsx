@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { collection, query, onSnapshot, doc, updateDoc, increment, serverTimestamp, where, orderBy } from "firebase/firestore";
-import { db } from "../../lib/firebase";
+import { supabase } from "../../lib/supabase";
 import { UserProfile, Topup } from "../../types";
 import { Search, UserCircle, Check, X, Wallet, ShieldCheck, Mail, Phone } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
@@ -11,32 +10,70 @@ export default function AdminUsers() {
   const [tab, setTab] = useState("users");
   const [search, setSearch] = useState("");
 
-  useEffect(() => {
-    const unsubUsers = onSnapshot(collection(db, "users"), (snap) => {
-      setUsers(snap.docs.map(d => ({ id: d.id, ...d.data() } as any)));
-    });
+  const fetchUsers = async () => {
+    const { data } = await supabase.from('profiles').select('*');
+    if (data) setUsers(data as any[]);
+  };
 
-    const unsubTopups = onSnapshot(query(collection(db, "topups"), orderBy("createdAt", "desc")), (snap) => {
-      setTopups(snap.docs.map(d => ({ id: d.id, ...d.data() } as any)));
-    });
+  const fetchTopups = async () => {
+    const { data } = await supabase.from('topups').select('*').order('createdAt', { ascending: false });
+    if (data) setTopups(data as any[]);
+  };
+
+  useEffect(() => {
+    fetchUsers();
+    fetchTopups();
+
+    const usersChannel = supabase
+      .channel('admin-users-changes')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => {
+        fetchUsers();
+      })
+      .subscribe();
+
+    const topupsChannel = supabase
+      .channel('admin-topups-changes')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'topups' }, () => {
+        fetchTopups();
+      })
+      .subscribe();
 
     return () => {
-      unsubUsers();
-      unsubTopups();
+      supabase.removeChannel(usersChannel);
+      supabase.removeChannel(topupsChannel);
     };
   }, []);
 
   const handleApproveTopup = async (topup: Topup) => {
     if (!topup.id || topup.status !== "pending") return;
     try {
-      // Update topup status
-      await updateDoc(doc(db, "topups", topup.id), { status: "approved" });
+      // 1. Update topup status
+      const { error: topupError } = await supabase
+        .from('topups')
+        .update({ status: "approved" })
+        .eq('id', topup.id);
       
-      // Update user balance
-      await updateDoc(doc(db, "balances", topup.userId), {
-        amount: increment(topup.amount),
-        updatedAt: serverTimestamp()
-      });
+      if (topupError) throw topupError;
+      
+      // 2. Fetch current balance
+      const { data: balanceData, error: fetchError } = await supabase
+        .from('balances')
+        .select('amount')
+        .eq('userId', topup.userId)
+        .single();
+      
+      if (fetchError) throw fetchError;
+
+      // 3. Update user balance (simple update for now)
+      const { error: balanceError } = await supabase
+        .from('balances')
+        .update({
+          amount: (balanceData?.amount || 0) + topup.amount,
+          updatedAt: new Date().toISOString()
+        })
+        .eq('userId', topup.userId);
+
+      if (balanceError) throw balanceError;
 
       alert("Top up berhasil disetujui!");
     } catch (err) {
@@ -47,9 +84,15 @@ export default function AdminUsers() {
 
   const handleUpdateRole = async (uid: string, role: string) => {
     try {
-      await updateDoc(doc(db, "users", uid), { role });
+      const { error } = await supabase
+        .from('profiles')
+        .update({ role })
+        .eq('uid', uid);
+      
+      if (error) throw error;
       alert("Role user berhasil diupdate.");
     } catch (err) {
+      console.error(err);
       alert("Gagal update role.");
     }
   };

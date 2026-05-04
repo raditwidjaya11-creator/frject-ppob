@@ -1,8 +1,7 @@
 import React, { useState } from "react";
 import { motion } from "motion/react";
 import { Settings as SettingsIcon, Save, Info, AlertCircle, CheckCircle2 } from "lucide-react";
-import { doc, updateDoc, serverTimestamp } from "firebase/firestore";
-import { db } from "../lib/firebase";
+import { supabase } from "../lib/supabase";
 import { useAuth } from "../contexts/AuthContext";
 
 export default function Settings() {
@@ -19,10 +18,15 @@ export default function Settings() {
     setMessage({ type: "", text: "" });
 
     try {
-      await updateDoc(doc(db, "users", profile.uid), {
-        markup: Number(markup),
-        updatedAt: serverTimestamp(),
-      });
+      const { error } = await supabase
+        .from('profiles')
+        .update({
+          markup: Number(markup),
+          updatedAt: new Date().toISOString(),
+        })
+        .eq('uid', profile.uid);
+      
+      if (error) throw error;
       setMessage({ type: "success", text: "Konfigurasi markup berhasil disimpan!" });
     } catch (err) {
       console.error(err);

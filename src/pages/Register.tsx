@@ -1,8 +1,6 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { createUserWithEmailAndPassword } from "firebase/auth";
-import { doc, setDoc, serverTimestamp } from "firebase/firestore";
-import { auth, db } from "../lib/firebase";
+import { supabase } from "../lib/supabase";
 import { UserPlus, Lock, Mail, User, Phone, CheckCircle2 } from "lucide-react";
 
 export default function Register() {
@@ -20,34 +18,42 @@ export default function Register() {
     setLoading(true);
     setError("");
     try {
-      const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-      const user = userCredential.user;
+      const { data: authData, error: authError } = await supabase.auth.signUp({
+        email,
+        password,
+      });
+
+      if (authError) throw authError;
+      const user = authData.user;
+      if (!user) throw new Error("User creation failed");
 
       // Determine role based on admin code
       const role = adminCode.trim() === "ADMIN123" ? "admin" : "user";
 
       // Create user profile
       const userProfile = {
-        uid: user.uid,
+        uid: user.id,
         email: user.email,
         displayName: name,
         phoneNumber: phone,
         role: role,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
         isActive: true,
         referralCode: Math.random().toString(36).substring(2, 8).toUpperCase()
       };
 
-      await setDoc(doc(db, "users", user.uid), userProfile);
+      const { error: profileError } = await supabase.from('profiles').insert([userProfile]);
+      if (profileError) throw profileError;
 
       // Initialize balance
-      await setDoc(doc(db, "balances", user.uid), {
-        userId: user.uid,
+      const { error: balanceError } = await supabase.from('balances').insert([{
+        userId: user.id,
         amount: 0,
         currency: "IDR",
-        updatedAt: serverTimestamp()
-      });
+        updatedAt: new Date().toISOString()
+      }]);
+      if (balanceError) throw balanceError;
 
       navigate("/");
     } catch (err: any) {

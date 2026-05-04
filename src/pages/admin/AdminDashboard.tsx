@@ -8,8 +8,7 @@ import {
   ArrowUpRight,
   ChevronRight
 } from "lucide-react";
-import { collection, query, orderBy, limit, onSnapshot, getDocs, where } from "firebase/firestore";
-import { db } from "../../lib/firebase";
+import { supabase } from "../../lib/supabase";
 import { Transaction, UserProfile, Topup } from "../../types";
 import { Link } from "react-router-dom";
 import { 
@@ -37,34 +36,75 @@ export default function AdminDashboard() {
   useEffect(() => {
     // Basic stats fetch
     const fetchStats = async () => {
-      const trxSnap = await getDocs(query(collection(db, "transactions"), where("status", "==", "success")));
-      const totalTrxSnap = await getDocs(collection(db, "transactions"));
-      const usersSnap = await getDocs(collection(db, "users"));
-      const topupsSnap = await getDocs(query(collection(db, "topups"), where("status", "==", "pending")));
+      // 1. Get success transactions for profit
+      const { data: successTrx, count: successCount } = await supabase
+        .from('transactions')
+        .select('adminFee', { count: 'exact' })
+        .eq('status', 'success');
+
+      // 2. Get total transactions count
+      const { count: totalCount } = await supabase
+        .from('transactions')
+        .select('*', { count: 'exact', head: true });
+
+      // 3. Get total users count
+      const { count: usersCount } = await supabase
+        .from('profiles')
+        .select('*', { count: 'exact', head: true });
+
+      // 4. Get pending topups count
+      const { count: pendingTopupsCount } = await supabase
+        .from('topups')
+        .select('*', { count: 'exact', head: true })
+        .eq('status', 'pending');
       
       let profit = 0;
-      trxSnap.docs.forEach(doc => {
-        const d = doc.data();
+      successTrx?.forEach(d => {
         profit += (d.adminFee || 0);
       });
 
       setStats({
-        totalUsers: usersSnap.size,
-        totalTransactions: totalTrxSnap.size,
+        totalUsers: usersCount || 0,
+        totalTransactions: totalCount || 0,
         totalProfit: profit,
-        pendingTopups: topupsSnap.size
+        pendingTopups: pendingTopupsCount || 0
       });
     };
 
     fetchStats();
 
     // Listen for recent activities
-    const q = query(collection(db, "transactions"), orderBy("createdAt", "desc"), limit(5));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      setRecentActivities(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-    });
+    const fetchRecent = async () => {
+      const { data } = await supabase
+        .from('transactions')
+        .select('*')
+        .order('createdAt', { ascending: false })
+        .limit(5);
+      
+      if (data) {
+        setRecentActivities(data);
+      }
+    };
 
-    return () => unsubscribe();
+    fetchRecent();
+
+    const channel = supabase
+      .channel('admin-dashboard-changes')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'transactions' }, () => {
+        fetchStats();
+        fetchRecent();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'topups' }, () => {
+        fetchStats();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => {
+        fetchStats();
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, []);
 
   const data = [

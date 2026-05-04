@@ -12,8 +12,7 @@ import {
   Banknote,
   Download
 } from "lucide-react";
-import { collection, addDoc, serverTimestamp, query, where, onSnapshot } from "firebase/firestore";
-import { db } from "../lib/firebase";
+import { supabase } from "../lib/supabase";
 import { useAuth } from "../contexts/AuthContext";
 import { motion, AnimatePresence } from "motion/react";
 import { PaymentMethod, QRISPayment } from "../types";
@@ -30,25 +29,53 @@ export default function Topup() {
   const [activeQRIS, setActiveQRIS] = useState<QRISPayment | null>(null);
 
   useEffect(() => {
-    const q = query(collection(db, "payment_methods"), where("isActive", "==", true));
-    const unsubscribeMethods = onSnapshot(q, (snapshot) => {
-      const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as PaymentMethod));
-      setPaymentMethods(data);
+    const fetchMethods = async () => {
+      const { data, error } = await supabase
+        .from('payment_methods')
+        .select('*')
+        .eq('isActive', true);
+      
+      if (data) {
+        setPaymentMethods(data as PaymentMethod[]);
+      }
       setMethodsLoading(false);
-    });
+    };
 
-    const qrisQuery = query(collection(db, "payment_qris"), where("isActive", "==", true));
-    const unsubscribeQRIS = onSnapshot(qrisQuery, (snapshot) => {
-      if (!snapshot.empty) {
-        setActiveQRIS({ id: snapshot.docs[0].id, ...snapshot.docs[0].data() } as QRISPayment);
+    const fetchQRIS = async () => {
+      const { data, error } = await supabase
+        .from('payment_qris')
+        .select('*')
+        .eq('isActive', true)
+        .limit(1);
+      
+      if (data && data.length > 0) {
+        setActiveQRIS(data[0] as QRISPayment);
       } else {
         setActiveQRIS(null);
       }
-    });
+    };
+
+    fetchMethods();
+    fetchQRIS();
+
+    // Subscribe to changes
+    const methodsChannel = supabase
+      .channel('payment-methods-changes')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'payment_methods' }, () => {
+        fetchMethods();
+      })
+      .subscribe();
+
+    const qrisChannel = supabase
+      .channel('qris-changes')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'payment_qris' }, () => {
+        fetchQRIS();
+      })
+      .subscribe();
 
     return () => {
-      unsubscribeMethods();
-      unsubscribeQRIS();
+      supabase.removeChannel(methodsChannel);
+      supabase.removeChannel(qrisChannel);
     };
   }, []);
 
@@ -63,9 +90,10 @@ export default function Topup() {
       const paymentMethodsList = [
         ...paymentMethods,
         ...(activeQRIS ? [{ id: "qris", bankName: "QRIS All Payment", accountHolder: "Otomatis QR", accountNumber: "Scan QR" }] : [])
-      ];
+      ] as any[];
       const selectedMethod = paymentMethodsList.find(m => m.id === method);
-      await addDoc(collection(db, "topups"), {
+      
+      const { error } = await supabase.from('topups').insert([{
         userId: profile.uid,
         userName: profile.displayName,
         amount: Number(amount),
@@ -73,8 +101,10 @@ export default function Topup() {
           ? (method === 'qris' ? 'QRIS' : `${selectedMethod.bankName} - ${selectedMethod.accountNumber}`) 
           : method,
         status: "pending",
-        createdAt: serverTimestamp(),
-      });
+        createdAt: new Date().toISOString(),
+      }]);
+
+      if (error) throw error;
       setStep(3);
     } catch (err) {
       console.error(err);

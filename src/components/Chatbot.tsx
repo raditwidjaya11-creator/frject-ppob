@@ -14,15 +14,13 @@ import { motion, AnimatePresence } from "motion/react";
 import { FAQ_DATA } from "../constants";
 import { ChatMessage, FAQItem } from "../types";
 import { useAuth } from "../contexts/AuthContext";
-import { db } from "../lib/firebase";
-import { collection, addDoc, serverTimestamp } from "firebase/firestore";
+import { supabase } from "../lib/supabase";
 
 const QUICK_REPLIES = [
   "Cara Top Up",
-  "Cek Transaksi",
-  "Harga Produk",
-  "Lupa Password",
-  "Hubungi Admin"
+  "Biaya Transaksi",
+  "Transfer Saldo",
+  "Bantuan CS"
 ];
 
 export default function Chatbot() {
@@ -88,16 +86,16 @@ export default function Chatbot() {
       setMessages(prev => [...prev, botMessage]);
       setIsTyping(false);
 
-      // If no answer found, log to Firestore for admin
+      // If no answer found, log to Supabase for admin
       if (!botAnswer) {
         try {
-          await addDoc(collection(db, "chat_logs"), {
+          await supabase.from('chat_logs').insert([{
             userId: profile?.uid || "anonymous",
             userEmail: profile?.email || "anonymous",
             lastMessage: text,
             status: "unanswered",
-            createdAt: serverTimestamp()
-          });
+            createdAt: new Date().toISOString()
+          }]);
         } catch (e) {
           console.error("Failed to log chat:", e);
         }

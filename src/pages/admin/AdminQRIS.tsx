@@ -11,24 +11,7 @@ import {
   RefreshCw,
   Download
 } from "lucide-react";
-import { 
-  collection, 
-  query, 
-  orderBy, 
-  onSnapshot, 
-  addDoc, 
-  updateDoc, 
-  deleteDoc, 
-  doc, 
-  serverTimestamp 
-} from "firebase/firestore";
-import { 
-  ref, 
-  uploadBytesResumable, 
-  getDownloadURL, 
-  deleteObject 
-} from "firebase/storage";
-import { db, storage } from "../../lib/firebase";
+import { supabase } from "../../lib/supabase";
 import { QRISPayment } from "../../types";
 import { motion, AnimatePresence } from "motion/react";
 
@@ -41,14 +24,31 @@ export default function AdminQRIS() {
   const [notif, setNotif] = useState({ show: false, message: "", type: "success" });
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const fetchQRIS = async () => {
+    const { data } = await supabase
+      .from('payment_qris')
+      .select('*')
+      .order('createdAt', { ascending: false });
+    
+    if (data) {
+      setQrisList(data as QRISPayment[]);
+    }
+    setLoading(false);
+  };
+
   useEffect(() => {
-    const q = query(collection(db, "payment_qris"), orderBy("createdAt", "desc"));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as QRISPayment));
-      setQrisList(data);
-      setLoading(false);
-    });
-    return () => unsubscribe();
+    fetchQRIS();
+
+    const channel = supabase
+      .channel('admin-qris-changes')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'payment_qris' }, () => {
+        fetchQRIS();
+      })
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
   }, []);
 
   const showNotification = (message: string, type: "success" | "error" = "success") => {
@@ -72,54 +72,54 @@ export default function AdminQRIS() {
 
     setError("");
     setIsUploading(true);
-    setProgress(0);
+    setProgress(10); // Mock starting progress
 
     try {
-      const storageRef = ref(storage, `qris/${Date.now()}_${file.name}`);
-      const uploadTask = uploadBytesResumable(storageRef, file);
+      const fileName = `${Date.now()}_${file.name}`;
+      const filePath = `qris/${fileName}`;
+      
+      const { data: uploadData, error: uploadError } = await supabase.storage
+        .from('qris')
+        .upload(filePath, file);
 
-      uploadTask.on(
-        "state_changed",
-        (snapshot) => {
-          const percentage = Math.round(
-            (snapshot.bytesTransferred / snapshot.totalBytes) * 100
-          );
-          setProgress(percentage);
-        },
-        (err) => {
-          setError("Gagal mengunggah QRIS: " + err.message);
-          setIsUploading(false);
-        },
-        async () => {
-          const downloadURL = await getDownloadURL(uploadTask.snapshot.ref);
-          
-          await addDoc(collection(db, "payment_qris"), {
-            imageUrl: downloadURL,
-            storagePath: uploadTask.snapshot.ref.fullPath,
-            isActive: qrisList.length === 0, // Make primary if first one
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp()
-          });
+      if (uploadError) throw uploadError;
+      setProgress(70);
 
-          showNotification("QRIS berhasil diunggah");
-          setIsUploading(false);
-          setProgress(0);
-          if (fileInputRef.current) fileInputRef.current.value = "";
-        }
-      );
+      const { data: urlData } = supabase.storage
+        .from('qris')
+        .getPublicUrl(filePath);
+      
+      if (!urlData.publicUrl) throw new Error("Gagal mendapatkan URL publik.");
+
+      await supabase.from('payment_qris').insert([{
+        imageUrl: urlData.publicUrl,
+        storagePath: filePath,
+        isActive: qrisList.length === 0, // Make primary if first one
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      }]);
+
+      showNotification("QRIS berhasil diunggah");
+      setIsUploading(false);
+      setProgress(0);
+      if (fileInputRef.current) fileInputRef.current.value = "";
     } catch (err: any) {
-      setError("Terjadi kesalahan: " + err.message);
+      setError("Terjadi kesalahan: " + (err.message || "Gagal mengunggah file. Pastikan bucket 'qris' sudah dibuat dan memiliki kebijakan akses publik."));
       setIsUploading(false);
     }
   };
 
   const toggleStatus = async (qris: QRISPayment) => {
     try {
-      const docRef = doc(db, "payment_qris", qris.id);
-      await updateDoc(docRef, {
-        isActive: !qris.isActive,
-        updatedAt: serverTimestamp()
-      });
+      const { error } = await supabase
+        .from('payment_qris')
+        .update({
+          isActive: !qris.isActive,
+          updatedAt: new Date().toISOString()
+        })
+        .eq('id', qris.id);
+      
+      if (error) throw error;
       showNotification(`QRIS ${!qris.isActive ? 'diaktifkan' : 'dinonaktifkan'}`);
     } catch (err: any) {
       showNotification("Gagal mengubah status: " + err.message, "error");
@@ -131,11 +131,18 @@ export default function AdminQRIS() {
     try {
       // Delete from storage if storagePath exists
       if (qris.storagePath) {
-        const desertRef = ref(storage, qris.storagePath);
-        await deleteObject(desertRef).catch(e => console.error("Storage delete error:", e));
+        await supabase.storage
+          .from('qris')
+          .remove([qris.storagePath])
+          .catch(e => console.error("Storage delete error:", e));
       }
 
-      await deleteDoc(doc(db, "payment_qris", qris.id));
+      const { error } = await supabase
+        .from('payment_qris')
+        .delete()
+        .eq('id', qris.id);
+      
+      if (error) throw error;
       showNotification("QRIS berhasil dihapus");
     } catch (err: any) {
       showNotification("Gagal menghapus QRIS: " + err.message, "error");

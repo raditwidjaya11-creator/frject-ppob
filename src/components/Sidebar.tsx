@@ -16,7 +16,7 @@ import {
   MessageSquareHeart
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
-import { auth } from "../lib/firebase";
+import { supabase } from "../lib/supabase";
 import { cn } from "../lib/utils";
 import { Logo } from "./Logo";
 
@@ -24,7 +24,7 @@ const Sidebar = () => {
   const { isAdmin, isSuperAdmin } = useAuth();
 
   const handleLogout = () => {
-    auth.signOut();
+    supabase.auth.signOut();
   };
 
   const menuItems = [
