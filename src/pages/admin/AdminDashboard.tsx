@@ -1,0 +1,206 @@
+import React, { useState, useEffect } from "react";
+import { 
+  Users, 
+  ShoppingCart, 
+  TrendingUp, 
+  Activity,
+  AlertCircle,
+  ArrowUpRight,
+  ChevronRight
+} from "lucide-react";
+import { collection, query, orderBy, limit, onSnapshot, getDocs, where } from "firebase/firestore";
+import { db } from "../../lib/firebase";
+import { Transaction, UserProfile, Topup } from "../../types";
+import { Link } from "react-router-dom";
+import { 
+  BarChart, 
+  Bar, 
+  XAxis, 
+  YAxis, 
+  CartesianGrid, 
+  Tooltip, 
+  ResponsiveContainer,
+  PieChart, 
+  Pie, 
+  Cell 
+} from 'recharts';
+
+export default function AdminDashboard() {
+  const [stats, setStats] = useState({
+    totalUsers: 0,
+    totalTransactions: 0,
+    totalProfit: 0,
+    pendingTopups: 0
+  });
+  const [recentActivities, setRecentActivities] = useState<any[]>([]);
+
+  useEffect(() => {
+    // Basic stats fetch
+    const fetchStats = async () => {
+      const trxSnap = await getDocs(query(collection(db, "transactions"), where("status", "==", "success")));
+      const totalTrxSnap = await getDocs(collection(db, "transactions"));
+      const usersSnap = await getDocs(collection(db, "users"));
+      const topupsSnap = await getDocs(query(collection(db, "topups"), where("status", "==", "pending")));
+      
+      let profit = 0;
+      trxSnap.docs.forEach(doc => {
+        const d = doc.data();
+        profit += (d.adminFee || 0);
+      });
+
+      setStats({
+        totalUsers: usersSnap.size,
+        totalTransactions: totalTrxSnap.size,
+        totalProfit: profit,
+        pendingTopups: topupsSnap.size
+      });
+    };
+
+    fetchStats();
+
+    // Listen for recent activities
+    const q = query(collection(db, "transactions"), orderBy("createdAt", "desc"), limit(5));
+    const unsubscribe = onSnapshot(q, (snapshot) => {
+      setRecentActivities(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
+    });
+
+    return () => unsubscribe();
+  }, []);
+
+  const data = [
+    { name: 'Jan', revenue: 4000, profit: 2400 },
+    { name: 'Feb', revenue: 3000, profit: 1398 },
+    { name: 'Mar', revenue: 2000, profit: 9800 },
+    { name: 'Apr', revenue: 2780, profit: 3908 },
+    { name: 'May', revenue: 1890, profit: 4800 },
+  ];
+
+  const pieData = [
+    { name: 'Pulsa', value: 400 },
+    { name: 'Data', value: 300 },
+    { name: 'PLN', value: 300 },
+    { name: 'Game', value: 200 },
+  ];
+
+  const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042'];
+
+  const statCards = [
+    { label: "Total Pengguna", value: stats.totalUsers, icon: Users, color: "text-blue-600", bg: "bg-blue-50" },
+    { label: "Total Transaksi", value: stats.totalTransactions, icon: ShoppingCart, color: "text-purple-600", bg: "bg-purple-50" },
+    { label: "Laba Admin", value: `Rp ${stats.totalProfit.toLocaleString()}`, icon: TrendingUp, color: "text-green-600", bg: "bg-green-50" },
+    { label: "Top Up Pending", value: stats.pendingTopups, icon: AlertCircle, color: "text-red-600", bg: "bg-red-50" },
+  ];
+
+  return (
+    <div className="space-y-8">
+      <header>
+        <h2 className="text-2xl font-bold text-gray-900 tracking-tight">Analytics Overview</h2>
+        <p className="text-gray-500 font-medium tracking-tight">Monitoring dashboard Forsdipay</p>
+      </header>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        {statCards.map((card) => (
+          <div key={card.label} className="bg-white p-6 rounded-3xl border border-gray-100 shadow-sm flex items-center gap-4">
+            <div className={`p-4 rounded-2xl ${card.bg} ${card.color}`}>
+              <card.icon size={24} />
+            </div>
+            <div>
+              <p className="text-xs font-bold text-gray-400 uppercase tracking-widest leading-none mb-1">{card.label}</p>
+              <h4 className="text-xl font-bold text-gray-900">{card.value}</h4>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="grid lg:grid-cols-3 gap-8">
+        <div className="lg:col-span-2 bg-white p-8 rounded-[32px] border border-gray-100 shadow-sm">
+           <h3 className="font-bold text-gray-900 mb-6">Pertumbuhan Transaksi</h3>
+           <div className="h-64 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={data}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F0F0F0" />
+                  <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12 }} />
+                  <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12 }} />
+                  <Tooltip cursor={{ fill: '#F5F5F5' }} contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
+                  <Bar dataKey="profit" fill="#0066FF" radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+           </div>
+        </div>
+
+        <div className="bg-white p-8 rounded-[32px] border border-gray-100 shadow-sm">
+           <h3 className="font-bold text-gray-900 mb-6">Kategori Produk</h3>
+           <div className="h-64 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={pieData}
+                    innerRadius={60}
+                    outerRadius={80}
+                    paddingAngle={5}
+                    dataKey="value"
+                  >
+                    {pieData.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                    ))}
+                  </Pie>
+                  <Tooltip />
+                </PieChart>
+              </ResponsiveContainer>
+           </div>
+           <div className="grid grid-cols-2 gap-2 mt-4">
+              {pieData.map((d, index) => (
+                <div key={d.name} className="flex items-center gap-2">
+                   <div className="w-2 h-2 rounded-full" style={{ backgroundColor: COLORS[index] }}></div>
+                   <span className="text-xs font-bold text-gray-500">{d.name}</span>
+                </div>
+              ))}
+           </div>
+        </div>
+      </div>
+
+      <div className="grid lg:grid-cols-3 gap-8">
+        <section className="lg:col-span-2 bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden">
+          <div className="flex items-center justify-between p-6 border-b border-gray-50">
+            <h3 className="font-bold text-gray-900">Aktivitas Real-time</h3>
+            <Activity className="text-brand-primary animate-pulse" size={18} />
+          </div>
+          <div className="divide-y divide-gray-50">
+            {recentActivities.map((act) => (
+              <div key={act.id} className="p-4 flex items-center justify-between hover:bg-gray-50">
+                <div className="flex items-center gap-4">
+                   <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center text-gray-400">
+                      <ShoppingCart size={18} />
+                   </div>
+                   <div>
+                     <p className="text-sm font-bold text-gray-900">{act.productName}</p>
+                     <p className="text-xs text-gray-400 font-medium">Oleh {act.userId.substring(0, 8)}</p>
+                   </div>
+                </div>
+                <div className="text-right">
+                  <p className="text-sm font-bold text-brand-primary">Rp {act.totalPrice?.toLocaleString()}</p>
+                  <p className="text-[10px] uppercase font-bold text-orange-500">{act.status}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+          <button className="w-full py-4 bg-gray-50 text-xs font-bold text-gray-400 uppercase tracking-widest hover:text-gray-900 transition-all">
+             Lihat Semua Log Transaksi
+          </button>
+        </section>
+
+        <section className="bg-indigo-600 rounded-[32px] p-8 text-white flex flex-col justify-between">
+           <div>
+             <h3 className="text-2xl font-bold mb-2">Perlu Verifikasi</h3>
+             <p className="opacity-80 font-medium mb-6">Pesan top up baru menunggu persetujuan Anda.</p>
+             <div className="text-5xl font-bold mb-8">{stats.pendingTopups}</div>
+           </div>
+           <Link to="/admin/users" className="flex items-center justify-between bg-white text-indigo-600 p-4 rounded-2xl font-bold hover:scale-105 transition-all">
+              Buka Verifikasi
+              <ArrowUpRight size={20} />
+           </Link>
+        </section>
+      </div>
+    </div>
+  );
+}

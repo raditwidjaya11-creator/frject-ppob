@@ -1,0 +1,11 @@
+{
+  "projectId": "forsdigpay",
+  "appId": "1:208598501757:web:8f9c8a6da70c888a1e6414",
+  "apiKey": "AIzaSyCnGcmu8oEw9bQXJtxNV6U3GOfHnkKmU4M",
+  "authDomain": "forsdigpay.firebaseapp.com",
+  "databaseURL": "https://forsdigpay-default-rtdb.asia-southeast1.firebasedatabase.app",
+  "storageBucket": "forsdigpay.firebasestorage.app",
+  "messagingSenderId": "208598501757",
+  "measurementId": "G-42DZ11Q80C",
+  "firestoreDatabaseId": "(default)"
+}

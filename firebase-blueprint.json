@@ -1,0 +1,148 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile and role information",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "phoneNumber": { "type": "string" },
+        "role": { "type": "string", "enum": ["super_admin", "admin", "mitra", "user"] },
+        "referredBy": { "type": "string" },
+        "referralCode": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "isActive": { "type": "boolean" },
+        "markup": { "type": "number", "description": "Custom markup for mitra" }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "Balance": {
+      "title": "Balance",
+      "description": "User wallet balance",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "amount": { "type": "number" },
+        "currency": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "amount"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "PPOB Transaction records",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "productId": { "type": "string" },
+        "productName": { "type": "string" },
+        "category": { "type": "string" },
+        "targetAccount": { "type": "string" },
+        "basePrice": { "type": "number" },
+        "adminFee": { "type": "number" },
+        "markup": { "type": "number" },
+        "totalPrice": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "processing", "success", "failed", "refunding"] },
+        "refId": { "type": "string" },
+        "vendorRef": { "type": "string" },
+        "sn": { "type": "string" },
+        "message": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "totalPrice", "status"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "PPOB Product Details",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "brand": { "type": "string" },
+        "type": { "type": "string" },
+        "basePrice": { "type": "number" },
+        "adminMarkup": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "desc": { "type": "string" }
+      }
+    },
+    "Topup": {
+      "title": "Topup",
+      "description": "Balance top-up request",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "amount": { "type": "number" },
+        "paymentMethod": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "proofImg": { "type": "string" },
+        "adminNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      }
+    }
+    "paymentMethods": {
+      "title": "Payment Method",
+      "description": "Admin bank accounts for top up",
+      "type": "object",
+      "properties": {
+        "bankName": { "type": "string" },
+        "accountNumber": { "type": "string" },
+        "accountHolder": { "type": "string" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["bankName", "accountNumber", "accountHolder", "isActive"]
+    },
+    "paymentQRIS": {
+      "title": "Payment QRIS",
+      "description": "QRIS image for top up",
+      "type": "object",
+      "properties": {
+        "imageUrl": { "type": "string" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["imageUrl", "isActive"]
+    },
+    "ChatLog": {
+      "title": "Chat Log",
+      "description": "Log of unanswered chatbot questions",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "lastMessage": { "type": "string" },
+        "status": { "type": "string", "enum": ["unanswered", "replied"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["lastMessage", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/payment_qris/{qrisId}": {
+      "schema": "paymentQRIS",
+      "description": "QRIS payment metadata"
+    },
+    "/chat_logs/{logId}": {
+      "schema": "ChatLog",
+      "description": "Logs of unanswered chatbot questions"
+    },
+    "/payment_methods/{methodId}": {
+      "schema": "paymentMethods",
+      "description": "Bank accounts for transfers"
+    },
+    "/users/{userId}": { "schema": "User", "description": "User profiles" },
+    "/balances/{userId}": { "schema": "Balance", "description": "User balances" },
+    "/transactions/{transactionId}": { "schema": "Transaction", "description": "Transaction logs" },
+    "/products/{productId}": { "schema": "Product", "description": "Product catalog" },
+    "/topups/{topupId}": { "schema": "Topup", "description": "Topup requests" },
+    "/settings/global": { "schema": "object", "description": "Global settings" }
+  }
+}
