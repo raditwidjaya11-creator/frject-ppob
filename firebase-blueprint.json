@@ -31,29 +31,43 @@
       },
       "required": ["userId", "amount"]
     },
+    "ProfitLog": {
+      "title": "Profit Log",
+      "description": "Logs for profit earned from successful transactions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "order_id": { "type": "string" },
+        "user_id": { "type": "string" },
+        "profit": { "type": "number" },
+        "product_code": { "type": "string" },
+        "created_at": { "type": "string", "format": "date-time" }
+      }
+    },
     "Transaction": {
       "title": "Transaction",
       "description": "PPOB Transaction records",
       "type": "object",
       "properties": {
-        "userId": { "type": "string" },
-        "productId": { "type": "string" },
-        "productName": { "type": "string" },
+        "user_id": { "type": "string" },
+        "product_id": { "type": "string" },
+        "product_name": { "type": "string" },
         "category": { "type": "string" },
-        "targetAccount": { "type": "string" },
-        "basePrice": { "type": "number" },
-        "adminFee": { "type": "number" },
+        "target_account": { "type": "string" },
+        "base_price": { "type": "number" },
+        "admin_fee": { "type": "number" },
         "markup": { "type": "number" },
-        "totalPrice": { "type": "number" },
+        "total_price": { "type": "number" },
         "status": { "type": "string", "enum": ["pending", "processing", "success", "failed", "refunding"] },
-        "refId": { "type": "string" },
-        "vendorRef": { "type": "string" },
+        "ref_id": { "type": "string" },
+        "vendor_ref": { "type": "string" },
         "sn": { "type": "string" },
         "message": { "type": "string" },
-        "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
+        "processed": { "type": "boolean", "description": "Flag to prevent double processing in webhooks" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
       },
-      "required": ["userId", "totalPrice", "status"]
+      "required": ["user_id", "total_price", "status"]
     },
     "Product": {
       "title": "Product",
@@ -61,12 +75,13 @@
       "type": "object",
       "properties": {
         "code": { "type": "string" },
+        "vendor_code": { "type": "string" },
         "name": { "type": "string" },
         "category": { "type": "string" },
         "brand": { "type": "string" },
         "type": { "type": "string" },
-        "basePrice": { "type": "number" },
-        "adminMarkup": { "type": "number" },
+        "base_price": { "type": "number" },
+        "admin_markup": { "type": "number" },
         "status": { "type": "string", "enum": ["active", "inactive"] },
         "desc": { "type": "string" }
       }
@@ -76,15 +91,15 @@
       "description": "Balance top-up request",
       "type": "object",
       "properties": {
-        "userId": { "type": "string" },
+        "user_id": { "type": "string" },
         "amount": { "type": "number" },
-        "paymentMethod": { "type": "string" },
+        "payment_method": { "type": "string" },
         "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
-        "proofImg": { "type": "string" },
-        "adminNote": { "type": "string" },
-        "createdAt": { "type": "string", "format": "date-time" }
+        "proof_img": { "type": "string" },
+        "admin_note": { "type": "string" },
+        "created_at": { "type": "string", "format": "date-time" }
       }
-    }
+    },
     "paymentMethods": {
       "title": "Payment Method",
       "description": "Admin bank accounts for top up",

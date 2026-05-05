@@ -90,11 +90,11 @@ export default function Chatbot() {
       if (!botAnswer) {
         try {
           await supabase.from('chat_logs').insert([{
-            userId: profile?.uid || "anonymous",
-            userEmail: profile?.email || "anonymous",
-            lastMessage: text,
+            user_id: profile?.uid || "anonymous",
+            user_email: profile?.email || "anonymous",
+            last_message: text,
             status: "unanswered",
-            createdAt: new Date().toISOString()
+            created_at: new Date().toISOString()
           }]);
         } catch (e) {
           console.error("Failed to log chat:", e);

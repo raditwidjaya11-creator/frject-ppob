@@ -34,13 +34,13 @@ export default function Register() {
       const userProfile = {
         uid: user.id,
         email: user.email,
-        displayName: name,
-        phoneNumber: phone,
+        display_name: name,
+        phone_number: phone,
         role: role,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        isActive: true,
-        referralCode: Math.random().toString(36).substring(2, 8).toUpperCase()
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        is_active: true,
+        referral_code: Math.random().toString(36).substring(2, 8).toUpperCase()
       };
 
       const { error: profileError } = await supabase.from('profiles').insert([userProfile]);
@@ -48,10 +48,10 @@ export default function Register() {
 
       // Initialize balance
       const { error: balanceError } = await supabase.from('balances').insert([{
-        userId: user.id,
+        user_id: user.id,
         amount: 0,
         currency: "IDR",
-        updatedAt: new Date().toISOString()
+        updated_at: new Date().toISOString()
       }]);
       if (balanceError) throw balanceError;
 

@@ -6,10 +6,8 @@ import {
   Activity,
   AlertCircle,
   ArrowUpRight,
-  ChevronRight
 } from "lucide-react";
 import { supabase } from "../../lib/supabase";
-import { Transaction, UserProfile, Topup } from "../../types";
 import { Link } from "react-router-dom";
 import { 
   BarChart, 
@@ -26,110 +24,133 @@ import {
 
 export default function AdminDashboard() {
   const [stats, setStats] = useState({
-    totalUsers: 0,
-    totalTransactions: 0,
+    todayTransactions: 0,
+    todaySuccess: 0,
+    todayFailed: 0,
+    dailyProfit: 0,
+    monthlyProfit: 0,
     totalProfit: 0,
     pendingTopups: 0
   });
+  const [topProducts, setTopProducts] = useState<any[]>([]);
   const [recentActivities, setRecentActivities] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Basic stats fetch
     const fetchStats = async () => {
-      // 1. Get success transactions for profit
-      const { data: successTrx, count: successCount } = await supabase
-        .from('transactions')
-        .select('adminFee', { count: 'exact' })
-        .eq('status', 'success');
+      setLoading(true);
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const todayIso = today.toISOString();
+      const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1).toISOString();
 
-      // 2. Get total transactions count
-      const { count: totalCount } = await supabase
-        .from('transactions')
-        .select('*', { count: 'exact', head: true });
+      try {
+        // 1. Transactions Today
+        const { data: todayTrx } = await supabase
+          .from('transactions')
+          .select('status')
+          .gte('created_at', todayIso);
+        
+        const todayStats = {
+          total: todayTrx?.length || 0,
+          success: todayTrx?.filter(t => t.status === 'success' || t.status === 'sukses').length || 0,
+          failed: todayTrx?.filter(t => t.status === 'failed' || t.status === 'gagal').length || 0,
+        };
 
-      // 3. Get total users count
-      const { count: usersCount } = await supabase
-        .from('profiles')
-        .select('*', { count: 'exact', head: true });
+        // 2. Profit Stats
+        const { data: dailyProfits } = await supabase
+          .from('profit_logs')
+          .select('profit')
+          .gte('created_at', todayIso);
+        
+        const dailyProfitTotal = dailyProfits?.reduce((acc, curr) => acc + (curr.profit || 0), 0) || 0;
 
-      // 4. Get pending topups count
-      const { count: pendingTopupsCount } = await supabase
-        .from('topups')
-        .select('*', { count: 'exact', head: true })
-        .eq('status', 'pending');
-      
-      let profit = 0;
-      successTrx?.forEach(d => {
-        profit += (d.adminFee || 0);
-      });
+        const { data: monthlyProfits } = await supabase
+          .from('profit_logs')
+          .select('profit')
+          .gte('created_at', startOfMonth);
+        
+        const monthlyProfitTotal = monthlyProfits?.reduce((acc, curr) => acc + (curr.profit || 0), 0) || 0;
 
-      setStats({
-        totalUsers: usersCount || 0,
-        totalTransactions: totalCount || 0,
-        totalProfit: profit,
-        pendingTopups: pendingTopupsCount || 0
-      });
+        // 3. Pending Topups
+        const { count: pendingTopupsCount } = await supabase
+          .from('topups')
+          .select('*', { count: 'exact', head: true })
+          .eq('status', 'pending');
+
+        setStats({
+          todayTransactions: todayStats.total,
+          todaySuccess: todayStats.success,
+          todayFailed: todayStats.failed,
+          dailyProfit: dailyProfitTotal,
+          monthlyProfit: monthlyProfitTotal,
+          totalProfit: monthlyProfitTotal,
+          pendingTopups: pendingTopupsCount || 0
+        });
+
+        // 4. Top Products
+        const { data: topData } = await supabase
+          .from('transactions')
+          .select('category, product_name')
+          .eq('status', 'success')
+          .limit(100);
+        
+        if (topData) {
+          const counts: any = {};
+          topData.forEach(t => {
+            counts[t.category] = (counts[t.category] || 0) + 1;
+          });
+          const mappedPie = Object.entries(counts).map(([name, value]) => ({ name, value: value as number }));
+          setTopProducts(mappedPie.slice(0, 4));
+        }
+
+        // 5. Recent
+        const { data: recent } = await supabase
+          .from('transactions')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(5);
+        
+        if (recent) setRecentActivities(recent);
+
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setLoading(false);
+      }
     };
 
     fetchStats();
 
-    // Listen for recent activities
-    const fetchRecent = async () => {
-      const { data } = await supabase
-        .from('transactions')
-        .select('*')
-        .order('createdAt', { ascending: false })
-        .limit(5);
-      
-      if (data) {
-        setRecentActivities(data);
-      }
-    };
-
-    fetchRecent();
-
     const channel = supabase
       .channel('admin-dashboard-changes')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'transactions' }, () => {
-        fetchStats();
-        fetchRecent();
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'topups' }, () => {
-        fetchStats();
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => {
-        fetchStats();
-      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'transactions' }, () => fetchStats())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'topups' }, () => fetchStats())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profit_logs' }, () => fetchStats())
       .subscribe();
 
-    return () => {
-      supabase.removeChannel(channel);
-    };
+    return () => { supabase.removeChannel(channel); };
   }, []);
 
-  const data = [
-    { name: 'Jan', revenue: 4000, profit: 2400 },
-    { name: 'Feb', revenue: 3000, profit: 1398 },
-    { name: 'Mar', revenue: 2000, profit: 9800 },
-    { name: 'Apr', revenue: 2780, profit: 3908 },
-    { name: 'May', revenue: 1890, profit: 4800 },
-  ];
-
-  const pieData = [
-    { name: 'Pulsa', value: 400 },
-    { name: 'Data', value: 300 },
-    { name: 'PLN', value: 300 },
-    { name: 'Game', value: 200 },
-  ];
-
-  const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042'];
-
   const statCards = [
-    { label: "Total Pengguna", value: stats.totalUsers, icon: Users, color: "text-blue-600", bg: "bg-blue-50" },
-    { label: "Total Transaksi", value: stats.totalTransactions, icon: ShoppingCart, color: "text-purple-600", bg: "bg-purple-50" },
-    { label: "Laba Admin", value: `Rp ${stats.totalProfit.toLocaleString()}`, icon: TrendingUp, color: "text-green-600", bg: "bg-green-50" },
+    { label: "Trx Hari Ini", value: stats.todayTransactions, icon: Activity, color: "text-blue-600", bg: "bg-blue-50" },
+    { label: "Profit Hari Ini", value: `Rp ${stats.dailyProfit.toLocaleString()}`, icon: TrendingUp, color: "text-green-600", bg: "bg-green-50" },
+    { label: "Profit Bulan Ini", value: `Rp ${stats.monthlyProfit.toLocaleString()}`, icon: TrendingUp, color: "text-purple-600", bg: "bg-purple-50" },
     { label: "Top Up Pending", value: stats.pendingTopups, icon: AlertCircle, color: "text-red-600", bg: "bg-red-50" },
   ];
+
+  const chartData = [
+    { name: 'Sukses', value: stats.todaySuccess, color: '#10B981' },
+    { name: 'Gagal', value: stats.todayFailed, color: '#EF4444' },
+  ];
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <Activity className="text-brand-primary animate-spin" size={32} />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-8">
@@ -154,44 +175,52 @@ export default function AdminDashboard() {
 
       <div className="grid lg:grid-cols-3 gap-8">
         <div className="lg:col-span-2 bg-white p-8 rounded-[32px] border border-gray-100 shadow-sm">
-           <h3 className="font-bold text-gray-900 mb-6">Pertumbuhan Transaksi</h3>
+           <h3 className="font-bold text-gray-900 mb-6">Status Transaksi Hari Ini</h3>
            <div className="h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={data}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F0F0F0" />
-                  <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12 }} />
-                  <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12 }} />
-                  <Tooltip cursor={{ fill: '#F5F5F5' }} contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
-                  <Bar dataKey="profit" fill="#0066FF" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
+               <ResponsiveContainer width="100%" height="100%">
+                 <BarChart data={chartData}>
+                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F0F0F0" />
+                   <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fontSize: 12 }} />
+                   <YAxis axisLine={false} tickLine={false} tick={{ fontSize: 12 }} />
+                   <Tooltip cursor={{ fill: '#F5F5F5' }} contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }} />
+                   <Bar dataKey="value" radius={[4, 4, 0, 0]}>
+                     {chartData.map((entry, index) => (
+                       <Cell key={`cell-${index}`} fill={entry.color} />
+                     ))}
+                   </Bar>
+                 </BarChart>
+               </ResponsiveContainer>
            </div>
         </div>
 
         <div className="bg-white p-8 rounded-[32px] border border-gray-100 shadow-sm">
-           <h3 className="font-bold text-gray-900 mb-6">Kategori Produk</h3>
+           <h3 className="font-bold text-gray-900 mb-6">Kategori Terpopuler</h3>
            <div className="h-64 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={pieData}
-                    innerRadius={60}
-                    outerRadius={80}
-                    paddingAngle={5}
-                    dataKey="value"
-                  >
-                    {pieData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                </PieChart>
-              </ResponsiveContainer>
+             {topProducts.length > 0 ? (
+               <ResponsiveContainer width="100%" height="100%">
+                 <PieChart>
+                   <Pie
+                     data={topProducts}
+                     innerRadius={60}
+                     outerRadius={80}
+                     paddingAngle={5}
+                     dataKey="value"
+                   >
+                     {topProducts.map((entry, index) => (
+                       <Cell key={`cell-${index}`} fill={['#0066FF', '#10B981', '#F59E0B', '#EF4444'][index % 4]} />
+                     ))}
+                   </Pie>
+                   <Tooltip />
+                 </PieChart>
+               </ResponsiveContainer>
+             ) : (
+               <div className="h-full flex items-center justify-center text-gray-400 text-sm">Tidak ada data</div>
+             )}
            </div>
            <div className="grid grid-cols-2 gap-2 mt-4">
-              {pieData.map((d, index) => (
+              {topProducts.map((d, index) => (
                 <div key={d.name} className="flex items-center gap-2">
-                   <div className="w-2 h-2 rounded-full" style={{ backgroundColor: COLORS[index] }}></div>
+                   <div className="w-2 h-2 rounded-full" style={{ backgroundColor: ['#0066FF', '#10B981', '#F59E0B', '#EF4444'][index % 4] }}></div>
                    <span className="text-xs font-bold text-gray-500">{d.name}</span>
                 </div>
               ))}
@@ -202,7 +231,7 @@ export default function AdminDashboard() {
       <div className="grid lg:grid-cols-3 gap-8">
         <section className="lg:col-span-2 bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden">
           <div className="flex items-center justify-between p-6 border-b border-gray-50">
-            <h3 className="font-bold text-gray-900">Aktivitas Real-time</h3>
+            <h3 className="font-bold text-gray-900">Aktivitas Terbaru</h3>
             <Activity className="text-brand-primary animate-pulse" size={18} />
           </div>
           <div className="divide-y divide-gray-50">
@@ -213,29 +242,29 @@ export default function AdminDashboard() {
                       <ShoppingCart size={18} />
                    </div>
                    <div>
-                     <p className="text-sm font-bold text-gray-900">{act.productName}</p>
-                     <p className="text-xs text-gray-400 font-medium">Oleh {act.userId.substring(0, 8)}</p>
+                     <p className="text-sm font-bold text-gray-900">{act.product_name}</p>
+                     <p className="text-xs text-gray-400 font-medium">By {act.user_id?.substring(0, 8)}</p>
                    </div>
                 </div>
                 <div className="text-right">
-                  <p className="text-sm font-bold text-brand-primary">Rp {act.totalPrice?.toLocaleString()}</p>
-                  <p className="text-[10px] uppercase font-bold text-orange-500">{act.status}</p>
+                  <p className="text-sm font-bold text-brand-primary">Rp {act.total_price?.toLocaleString()}</p>
+                  <p className={`text-[10px] uppercase font-bold ${act.status === 'success' ? 'text-green-500' : act.status === 'failed' ? 'text-red-500' : 'text-orange-500'}`}>{act.status}</p>
                 </div>
               </div>
             ))}
           </div>
-          <button className="w-full py-4 bg-gray-50 text-xs font-bold text-gray-400 uppercase tracking-widest hover:text-gray-900 transition-all">
+          <Link to="/admin/transactions" className="block w-full py-4 bg-gray-50 text-center text-xs font-bold text-gray-400 uppercase tracking-widest hover:text-gray-900 transition-all">
              Lihat Semua Log Transaksi
-          </button>
+          </Link>
         </section>
 
-        <section className="bg-indigo-600 rounded-[32px] p-8 text-white flex flex-col justify-between">
+        <section className="bg-brand-primary rounded-[32px] p-8 text-white flex flex-col justify-between shadow-xl shadow-brand-primary/20">
            <div>
              <h3 className="text-2xl font-bold mb-2">Perlu Verifikasi</h3>
              <p className="opacity-80 font-medium mb-6">Pesan top up baru menunggu persetujuan Anda.</p>
              <div className="text-5xl font-bold mb-8">{stats.pendingTopups}</div>
            </div>
-           <Link to="/admin/users" className="flex items-center justify-between bg-white text-indigo-600 p-4 rounded-2xl font-bold hover:scale-105 transition-all">
+           <Link to="/admin/transactions" className="flex items-center justify-between bg-white text-brand-primary p-4 rounded-2xl font-bold hover:scale-105 transition-all">
               Buka Verifikasi
               <ArrowUpRight size={20} />
            </Link>

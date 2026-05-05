@@ -31,22 +31,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     // Check initial session
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      setUser(session?.user ?? null);
-      if (session?.user) {
-        fetchProfile(session.user.id);
-      } else {
+    const initSession = async () => {
+      try {
+        // Optional: Check health endpoint to see if environment is set up
+        const healthRes = await fetch('/api/health').catch(() => null);
+        if (healthRes && healthRes.ok) {
+           const health = await healthRes.json();
+           if (!health.supabase_configured) {
+              console.warn("Supabase is not configured. Please set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in project secrets.");
+           }
+        }
+
+        const { data: { session } } = await supabase.auth.getSession();
+        setUser(session?.user ?? null);
+        if (!session?.user) {
+          setLoading(false);
+        }
+      } catch (err) {
+        console.error('Supabase Auth connection error:', err);
         setLoading(false);
       }
-    });
+    };
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-      const newUser = session?.user ?? null;
-      setUser(newUser);
-      
-      if (newUser) {
-        fetchProfile(newUser.id);
-      } else {
+    initSession();
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, session) => {
+      setUser(session?.user ?? null);
+      if (!session?.user) {
         setProfile(null);
         setBalance(null);
         setLoading(false);
@@ -58,56 +69,66 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const fetchProfile = async (uid: string) => {
-    try {
-      // Get Profile
-      const { data: profileData, error: profileError } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('uid', uid)
-        .single();
-      
-      if (profileData) {
-        setProfile(profileData as UserProfile);
+  useEffect(() => {
+    if (!user) return;
+
+    let profileChannel: any = null;
+    let balanceChannel: any = null;
+
+    const fetchDataAndSubscribe = async () => {
+      setLoading(true);
+      try {
+        // Get Profile
+        const { data: profileData } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('uid', user.id)
+          .single();
+        
+        if (profileData) {
+          setProfile(profileData as UserProfile);
+        }
+
+        // Get Balance
+        const { data: balanceData } = await supabase
+          .from('balances')
+          .select('*')
+          .eq('user_id', user.id)
+          .single();
+        
+        if (balanceData) {
+          setBalance(balanceData as Balance);
+        }
+
+        // Real-time subscriptions
+        profileChannel = supabase
+          .channel(`profile-${user.id}`)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles', filter: `uid=eq.${user.id}` }, payload => {
+            setProfile(payload.new as UserProfile);
+          })
+          .subscribe();
+
+        balanceChannel = supabase
+          .channel(`balance-${user.id}`)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'balances', filter: `user_id=eq.${user.id}` }, payload => {
+            setBalance(payload.new as Balance);
+          })
+          .subscribe();
+
+      } catch (err) {
+        console.error('Error in fetchDataAndSubscribe:', err);
+      } finally {
+        setLoading(false);
       }
+    };
 
-      // Get Balance
-      const { data: balanceData, error: balanceError } = await supabase
-        .from('balances')
-        .select('*')
-        .eq('userId', uid)
-        .single();
-      
-      if (balanceData) {
-        setBalance(balanceData as Balance);
-      }
+    fetchDataAndSubscribe();
 
-      // Real-time subscriptions
-      const profileChannel = supabase
-        .channel(`profile-${uid}`)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles', filter: `uid=eq.${uid}` }, payload => {
-          setProfile(payload.new as UserProfile);
-        })
-        .subscribe();
-
-      const balanceChannel = supabase
-        .channel(`balance-${uid}`)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'balances', filter: `userId=eq.${uid}` }, payload => {
-          setBalance(payload.new as Balance);
-        })
-        .subscribe();
-
-      setLoading(false);
-
-      return () => {
-        supabase.removeChannel(profileChannel);
-        supabase.removeChannel(balanceChannel);
-      };
-    } catch (err) {
-      console.error('Error fetching profile:', err);
-      setLoading(false);
-    }
-  };
+    return () => {
+      if (profileChannel) supabase.removeChannel(profileChannel);
+      if (balanceChannel) supabase.removeChannel(balanceChannel);
+    };
+  }, [user?.id]);
 
   const value = {
     user,

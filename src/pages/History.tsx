@@ -35,8 +35,8 @@ export default function History() {
       const { data, error } = await supabase
         .from('transactions')
         .select('*')
-        .eq('userId', profile.uid)
-        .order('createdAt', { ascending: false });
+        .eq('user_id', profile.uid)
+        .order('created_at', { ascending: false });
       
       if (data) {
         setTransactions(data as Transaction[]);
@@ -49,7 +49,7 @@ export default function History() {
     // Subscribe to changes
     const channel = supabase
       .channel('history-changes')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'transactions', filter: `userId=eq.${profile.uid}` }, () => {
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'transactions', filter: `user_id=eq.${profile.uid}` }, () => {
         fetchTransactions();
       })
       .subscribe();
@@ -64,9 +64,9 @@ export default function History() {
   }
 
   const filteredTransactions = transactions.filter(t => 
-    t.productName.toLowerCase().includes(search.toLowerCase()) ||
-    t.targetAccount.includes(search) ||
-    t.refId.toLowerCase().includes(search.toLowerCase())
+    t.product_name.toLowerCase().includes(search.toLowerCase()) ||
+    t.target_account.includes(search) ||
+    t.ref_id.toLowerCase().includes(search.toLowerCase())
   );
 
   const downloadInvoice = async (trx: Transaction) => {
@@ -74,16 +74,16 @@ export default function History() {
     doc.setFontSize(22);
     doc.text("FORSDIPAY INVOICE", 20, 20);
     doc.setFontSize(12);
-    doc.text(`Ref ID: ${trx.refId}`, 20, 35);
-    doc.text(`Tanggal: ${format(new Date(trx.createdAt), "d PPP p", { locale: id })}`, 20, 45);
-    doc.text(`Produk: ${trx.productName}`, 20, 60);
-    doc.text(`Target: ${trx.targetAccount}`, 20, 70);
+    doc.text(`Ref ID: ${trx.ref_id}`, 20, 35);
+    doc.text(`Tanggal: ${format(new Date(trx.created_at), "d PPP p", { locale: id })}`, 20, 45);
+    doc.text(`Produk: ${trx.product_name}`, 20, 60);
+    doc.text(`Target: ${trx.target_account}`, 20, 70);
     doc.text(`Status: ${trx.status.toUpperCase()}`, 20, 80);
     doc.text(`SN: ${trx.sn || "-"}`, 20, 90);
     doc.line(20, 100, 190, 100);
-    doc.text(`Total Bayar: Rp ${trx.totalPrice.toLocaleString("id-ID")}`, 20, 110);
+    doc.text(`Total Bayar: Rp ${trx.total_price.toLocaleString("id-ID")}`, 20, 110);
     doc.text("Terima kasih telah menggunakan Forsdipay!", 20, 130);
-    doc.save(`invoice-${trx.refId}.pdf`);
+    doc.save(`invoice-${trx.ref_id}.pdf`);
   };
 
   return (
@@ -136,12 +136,12 @@ export default function History() {
               ) : filteredTransactions.length > 0 ? filteredTransactions.map((trx) => (
                 <tr key={trx.id} className="hover:bg-white/5 transition-colors group">
                   <td className="px-6 py-5">
-                    <p className="text-sm font-bold text-white">{format(new Date(trx.createdAt), "d MMM yyyy")}</p>
-                    <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">{format(new Date(trx.createdAt), "HH:mm")}</p>
+                    <p className="text-sm font-bold text-white">{format(new Date(trx.created_at), "d MMM yyyy")}</p>
+                    <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">{format(new Date(trx.created_at), "HH:mm")}</p>
                   </td>
                   <td className="px-6 py-5">
-                    <p className="text-sm font-bold text-white group-hover:text-indigo-400 transition-colors">{trx.productName}</p>
-                    <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">{trx.targetAccount}</p>
+                    <p className="text-sm font-bold text-white group-hover:text-indigo-400 transition-colors">{trx.product_name}</p>
+                    <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">{trx.target_account}</p>
                   </td>
                   <td className="px-6 py-5 text-center">
                     <span className={`px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-tighter ${
@@ -153,7 +153,7 @@ export default function History() {
                     </span>
                   </td>
                   <td className="px-6 py-5 text-right">
-                    <p className="text-sm font-mono font-bold text-white">Rp {trx.totalPrice.toLocaleString("id-ID")}</p>
+                    <p className="text-sm font-mono font-bold text-white">Rp {trx.total_price.toLocaleString("id-ID")}</p>
                   </td>
                   <td className="px-6 py-5 text-right">
                     <div className="flex justify-end gap-2">

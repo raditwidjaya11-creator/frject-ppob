@@ -33,10 +33,14 @@ export default function Topup() {
       const { data, error } = await supabase
         .from('payment_methods')
         .select('*')
-        .eq('isActive', true);
+        .eq('is_active', true);
       
-      if (data) {
+      if (data && data.length > 0) {
         setPaymentMethods(data as PaymentMethod[]);
+        // Auto select first method if possible
+        if (data.length > 0) {
+          setMethod(data[0].id);
+        }
       }
       setMethodsLoading(false);
     };
@@ -45,11 +49,14 @@ export default function Topup() {
       const { data, error } = await supabase
         .from('payment_qris')
         .select('*')
-        .eq('isActive', true)
+        .eq('is_active', true)
         .limit(1);
       
       if (data && data.length > 0) {
-        setActiveQRIS(data[0] as QRISPayment);
+        const qris = data[0] as QRISPayment;
+        setActiveQRIS(qris);
+        // If no method selected yet and QRIS is available, could select it
+        setMethod(prev => prev || "qris");
       } else {
         setActiveQRIS(null);
       }
@@ -89,19 +96,19 @@ export default function Topup() {
     try {
       const paymentMethodsList = [
         ...paymentMethods,
-        ...(activeQRIS ? [{ id: "qris", bankName: "QRIS All Payment", accountHolder: "Otomatis QR", accountNumber: "Scan QR" }] : [])
+        ...(activeQRIS ? [{ id: "qris", bank_name: "QRIS All Payment", account_holder: "Otomatis QR", account_number: "Scan QR" }] : [])
       ] as any[];
       const selectedMethod = paymentMethodsList.find(m => m.id === method);
       
       const { error } = await supabase.from('topups').insert([{
-        userId: profile.uid,
-        userName: profile.displayName,
+        user_id: profile.uid,
+        user_name: profile.display_name,
         amount: Number(amount),
-        paymentMethod: selectedMethod 
-          ? (method === 'qris' ? 'QRIS' : `${selectedMethod.bankName} - ${selectedMethod.accountNumber}`) 
+        payment_method: selectedMethod 
+          ? (method === 'qris' ? 'QRIS' : `${selectedMethod.bank_name} - ${selectedMethod.account_number}`) 
           : method,
         status: "pending",
-        createdAt: new Date().toISOString(),
+        created_at: new Date().toISOString(),
       }]);
 
       if (error) throw error;
@@ -116,7 +123,7 @@ export default function Topup() {
 
   const paymentMethodsList = [
     ...paymentMethods,
-    ...(activeQRIS ? [{ id: "qris", bankName: "QRIS All Payment", accountHolder: "Otomatis QR", accountNumber: "Scan QR", icon: QrCode }] : [])
+    ...(activeQRIS ? [{ id: "qris", bank_name: "QRIS All Payment", account_holder: "Otomatis QR", account_number: "Scan QR", icon: QrCode }] : [])
   ];
 
   const selectedMethod = paymentMethodsList.find(m => m.id === method);
@@ -217,8 +224,8 @@ export default function Topup() {
                         {m.icon ? <m.icon size={26} /> : <Banknote size={26} />}
                      </div>
                      <div className="flex-1">
-                        <p className={`font-bold transition-colors ${method === m.id ? 'text-white' : 'text-slate-300 hover:text-white'}`}>{m.bankName}</p>
-                        <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-1">A/N {m.accountHolder}</p>
+                        <p className={`font-bold transition-colors ${method === m.id ? 'text-white' : 'text-slate-300 hover:text-white'}`}>{m.bank_name}</p>
+                        <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest mt-1">A/N {m.account_holder}</p>
                      </div>
                      <div className={`w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all ${method === m.id ? 'border-indigo-500 bg-indigo-500 scale-110' : 'border-slate-800'}`}>
                         {method === m.id && <CheckCircle2 size={16} className="text-white" />}
@@ -261,11 +268,11 @@ export default function Topup() {
                     {method === 'qris' && activeQRIS ? (
                         <div className="space-y-4">
                             <div className="bg-white p-4 rounded-2xl inline-block shadow-2xl">
-                                <img src={activeQRIS.imageUrl} alt="QRIS" className="w-48 h-48 object-contain" />
+                                <img src={activeQRIS.image_url} alt="QRIS" className="w-48 h-48 object-contain" />
                             </div>
                             <div className="flex justify-center gap-3">
                                 <a 
-                                    href={activeQRIS.imageUrl} 
+                                    href={activeQRIS.image_url} 
                                     download="QRIS_FORSDIGPAY.png"
                                     className="px-4 py-2 bg-indigo-600 text-white rounded-xl text-xs flex items-center gap-2 hover:bg-indigo-500 transition-colors"
                                 >
@@ -276,8 +283,8 @@ export default function Topup() {
                         </div>
                     ) : (
                         <>
-                            <p className="text-2xl font-black text-white tracking-widest mb-1">{selectedMethod.accountNumber}</p>
-                            <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest">{selectedMethod.bankName} - A/N {selectedMethod.accountHolder}</p>
+                            <p className="text-2xl font-black text-white tracking-widest mb-1">{selectedMethod.account_number}</p>
+                            <p className="text-[10px] font-black text-slate-500 uppercase tracking-widest">{selectedMethod.bank_name} - A/N {selectedMethod.account_holder}</p>
                         </>
                     )}
                 </div>

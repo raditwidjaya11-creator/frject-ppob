@@ -26,7 +26,7 @@ export const Receipt = ({ transaction, isOpen, onClose }: ReceiptProps) => {
         scale: 2,
       });
       const link = document.createElement("a");
-      link.download = `receipt-${transaction.refId}.png`;
+      link.download = `receipt-${transaction.ref_id}.png`;
       link.href = canvas.toDataURL("image/png");
       link.click();
     } catch (err) {
@@ -92,12 +92,12 @@ export const Receipt = ({ transaction, isOpen, onClose }: ReceiptProps) => {
                 <div className="border-t border-dashed border-slate-300 pt-4 space-y-2">
                   <div className="flex justify-between text-[10px]">
                     <span>WAKTU</span>
-                    <span className="font-bold">{format(new Date(transaction.createdAt || Date.now()), "dd/MM/yyyy HH:mm:ss")}</span>
+                    <span className="font-bold">{format(new Date(transaction.created_at || Date.now()), "dd/MM/yyyy HH:mm:ss")}</span>
                   </div>
                   <div className="flex justify-between text-[10px]">
                     <span>REF ID</span>
                     <span className="font-bold flex items-center gap-1">
-                      {transaction.refId}
+                      {transaction.ref_id}
                     </span>
                   </div>
                 </div>
@@ -105,28 +105,28 @@ export const Receipt = ({ transaction, isOpen, onClose }: ReceiptProps) => {
                 <div className="border-t border-dashed border-slate-300 pt-4 space-y-4">
                   <div className="space-y-1">
                     <p className="text-[10px] text-slate-500">PRODUK</p>
-                    <p className="text-sm font-bold uppercase">{transaction.productName}</p>
+                    <p className="text-sm font-bold uppercase">{transaction.product_name}</p>
                   </div>
                   <div className="space-y-1">
                     <p className="text-[10px] text-slate-500">NOMOR TUJUAN</p>
-                    <p className="text-sm font-bold tracking-widest">{transaction.targetAccount}</p>
+                    <p className="text-sm font-bold tracking-widest">{transaction.target_account}</p>
                   </div>
                 </div>
 
                 <div className="border-t border-dashed border-slate-300 pt-4 space-y-2">
                   <div className="flex justify-between text-sm">
                     <span>HARGA</span>
-                    <span className="font-bold text-right">Rp {(transaction.totalPrice - (transaction.adminFee || 0)).toLocaleString("id-ID")}</span>
+                    <span className="font-bold text-right">Rp {(transaction.total_price - (transaction.admin_fee || 0)).toLocaleString("id-ID")}</span>
                   </div>
-                  {transaction.adminFee > 0 && (
+                  {(transaction.admin_fee || 0) > 0 && (
                     <div className="flex justify-between text-sm">
                       <span>BIAYA ADMIN</span>
-                      <span className="font-bold text-right">Rp {transaction.adminFee.toLocaleString("id-ID")}</span>
+                      <span className="font-bold text-right">Rp {transaction.admin_fee.toLocaleString("id-ID")}</span>
                     </div>
                   )}
                   <div className="flex justify-between text-base pt-2 border-t border-slate-100">
                     <span className="font-black">TOTAL</span>
-                    <span className="font-black text-right">Rp {transaction.totalPrice.toLocaleString("id-ID")}</span>
+                    <span className="font-black text-right">Rp {transaction.total_price.toLocaleString("id-ID")}</span>
                   </div>
                 </div>
 

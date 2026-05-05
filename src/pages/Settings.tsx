@@ -22,7 +22,7 @@ export default function Settings() {
         .from('profiles')
         .update({
           markup: Number(markup),
-          updatedAt: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
         })
         .eq('uid', profile.uid);
       

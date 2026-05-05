@@ -19,6 +19,7 @@ import Settings from "./pages/Settings";
 import AdminChatLogs from "./pages/admin/AdminChatLogs";
 import Sidebar from "./components/Sidebar";
 import Navbar from "./components/Navbar";
+import { ConfigWarning } from "./components/ConfigWarning";
 
 const PrivateRoute = ({ children }: { children: React.ReactNode }) => {
   const { user, isAdmin, loading } = useAuth();
@@ -55,6 +56,7 @@ const Layout = ({ children }: { children: React.ReactNode }) => {
 export default function App() {
   return (
     <AuthProvider>
+      <ConfigWarning />
       <Router>
         <Routes>
           <Route path="/login" element={<Login />} />

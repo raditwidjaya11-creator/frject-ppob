@@ -29,7 +29,7 @@ export default function AdminPaymentMethods() {
     const { data } = await supabase
       .from('payment_methods')
       .select('*')
-      .order('createdAt', { ascending: false });
+      .order('created_at', { ascending: false });
     
     if (data) {
       setMethods(data as PaymentMethod[]);
@@ -62,10 +62,10 @@ export default function AdminPaymentMethods() {
       setCurrentMethod(method);
     } else {
       setCurrentMethod({
-        bankName: "",
-        accountNumber: "",
-        accountHolder: "",
-        isActive: true
+        bank_name: "",
+        account_number: "",
+        account_holder: "",
+        is_active: true
       });
     }
     setError("");
@@ -73,7 +73,7 @@ export default function AdminPaymentMethods() {
   };
 
   const validate = async () => {
-    if (!currentMethod?.bankName || !currentMethod?.accountNumber || !currentMethod?.accountHolder) {
+    if (!currentMethod?.bank_name || !currentMethod?.account_number || !currentMethod?.account_holder) {
       setError("Semua field wajib diisi");
       return false;
     }
@@ -83,7 +83,7 @@ export default function AdminPaymentMethods() {
         const { data, error } = await supabase
             .from('payment_methods')
             .select('id')
-            .eq('accountNumber', currentMethod.accountNumber);
+            .eq('account_number', currentMethod.account_number);
         
         if (data && data.length > 0) {
             setError("Nomor rekening sudah terdaftar");
@@ -104,11 +104,11 @@ export default function AdminPaymentMethods() {
         const { error } = await supabase
           .from('payment_methods')
           .update({
-            bankName: currentMethod.bankName,
-            accountNumber: currentMethod.accountNumber,
-            accountHolder: currentMethod.accountHolder,
-            isActive: currentMethod.isActive,
-            updatedAt: new Date().toISOString()
+            bank_name: currentMethod.bank_name,
+            account_number: currentMethod.account_number,
+            account_holder: currentMethod.account_holder,
+            is_active: currentMethod.is_active,
+            updated_at: new Date().toISOString()
           })
           .eq('id', currentMethod.id);
         
@@ -120,8 +120,8 @@ export default function AdminPaymentMethods() {
           .from('payment_methods')
           .insert([{
             ...currentMethod,
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString()
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString()
           }]);
         
         if (error) throw error;
@@ -140,13 +140,13 @@ export default function AdminPaymentMethods() {
       const { error } = await supabase
         .from('payment_methods')
         .update({
-          isActive: !method.isActive,
-          updatedAt: new Date().toISOString()
+          is_active: !method.is_active,
+          updated_at: new Date().toISOString()
         })
         .eq('id', method.id);
       
       if (error) throw error;
-      showNotification(`Rekening ${!method.isActive ? 'diaktifkan' : 'dinonaktifkan'}`);
+      showNotification(`Rekening ${!method.is_active ? 'diaktifkan' : 'dinonaktifkan'}`);
     } catch (err: any) {
       showNotification("Gagal mengubah status: " + err.message, "error");
     }
@@ -168,9 +168,9 @@ export default function AdminPaymentMethods() {
   };
 
   const filteredMethods = methods.filter(m => 
-    m.bankName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    m.accountNumber.includes(searchTerm) ||
-    m.accountHolder.toLowerCase().includes(searchTerm.toLowerCase())
+    m.bank_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    m.account_number.includes(searchTerm) ||
+    m.account_holder.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
   return (
@@ -237,21 +237,21 @@ export default function AdminPaymentMethods() {
                       <div className="w-10 h-10 bg-indigo-500/10 rounded-xl flex items-center justify-center text-indigo-400">
                         <Banknote size={20} />
                       </div>
-                      <span className="text-white">{m.bankName}</span>
+                      <span className="text-white">{m.bank_name}</span>
                     </div>
                   </td>
-                  <td className="px-6 py-4 font-mono text-slate-300">{m.accountNumber}</td>
-                  <td className="px-6 py-4 text-slate-300">{m.accountHolder}</td>
+                  <td className="px-6 py-4 font-mono text-slate-300">{m.account_number}</td>
+                  <td className="px-6 py-4 text-slate-300">{m.account_holder}</td>
                   <td className="px-6 py-4">
                     <button 
                       onClick={() => toggleStatus(m)}
                       className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-[10px] uppercase font-black tracking-widest transition-all ${
-                        m.isActive 
+                        m.is_active 
                           ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20" 
                           : "bg-rose-500/10 text-rose-400 border border-rose-500/20"
                       }`}
                     >
-                      {m.isActive ? (
+                      {m.is_active ? (
                         <><CheckCircle size={12} /> Aktif</>
                       ) : (
                         <><XCircle size={12} /> Nonaktif</>
@@ -322,8 +322,8 @@ export default function AdminPaymentMethods() {
                   <input 
                     type="text"
                     required
-                    value={currentMethod?.bankName || ""}
-                    onChange={(e) => setCurrentMethod({ ...currentMethod, bankName: e.target.value })}
+                    value={currentMethod?.bank_name || ""}
+                    onChange={(e) => setCurrentMethod({ ...currentMethod, bank_name: e.target.value })}
                     placeholder="Contoh: BCA, Mandiri, BRI..."
                     className="w-full px-4 py-3.5 bg-white/5 border border-white/10 rounded-2xl text-white placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 transition-all font-bold"
                   />
@@ -334,8 +334,8 @@ export default function AdminPaymentMethods() {
                   <input 
                     type="text"
                     required
-                    value={currentMethod?.accountNumber || ""}
-                    onChange={(e) => setCurrentMethod({ ...currentMethod, accountNumber: e.target.value })}
+                    value={currentMethod?.account_number || ""}
+                    onChange={(e) => setCurrentMethod({ ...currentMethod, account_number: e.target.value })}
                     placeholder="000123456789"
                     className="w-full px-4 py-3.5 bg-white/5 border border-white/10 rounded-2xl text-white placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 transition-all font-bold font-mono"
                   />
@@ -346,8 +346,8 @@ export default function AdminPaymentMethods() {
                   <input 
                     type="text"
                     required
-                    value={currentMethod?.accountHolder || ""}
-                    onChange={(e) => setCurrentMethod({ ...currentMethod, accountHolder: e.target.value })}
+                    value={currentMethod?.account_holder || ""}
+                    onChange={(e) => setCurrentMethod({ ...currentMethod, account_holder: e.target.value })}
                     placeholder="Nama lengkap sesuai buku tabungan"
                     className="w-full px-4 py-3.5 bg-white/5 border border-white/10 rounded-2xl text-white placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500/50 transition-all font-bold"
                   />
@@ -357,8 +357,8 @@ export default function AdminPaymentMethods() {
                    <input 
                     type="checkbox"
                     id="isActive"
-                    checked={currentMethod?.isActive || false}
-                    onChange={(e) => setCurrentMethod({ ...currentMethod, isActive: e.target.checked })}
+                    checked={currentMethod?.is_active || false}
+                    onChange={(e) => setCurrentMethod({ ...currentMethod, is_active: e.target.checked })}
                     className="w-5 h-5 rounded-lg bg-white/5 border-white/10 text-indigo-600 focus:ring-indigo-500/50"
                    />
                    <label htmlFor="isActive" className="text-sm font-bold text-slate-300 cursor-pointer">Rekening Aktif (Tampilkan di Top Up)</label>

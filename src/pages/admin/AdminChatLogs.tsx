@@ -27,7 +27,7 @@ export default function AdminChatLogs() {
     const { data } = await supabase
       .from('chat_logs')
       .select('*')
-      .order('createdAt', { ascending: false });
+      .order('created_at', { ascending: false });
     
     if (data) {
       setLogs(data as ChatLog[]);
@@ -82,8 +82,8 @@ export default function AdminChatLogs() {
   };
 
   const filteredLogs = logs.filter(log => {
-      const matchesSearch = log.userEmail?.toLowerCase().includes(searchTerm.toLowerCase()) || 
-                          log.lastMessage.toLowerCase().includes(searchTerm.toLowerCase());
+      const matchesSearch = log.user_email?.toLowerCase().includes(searchTerm.toLowerCase()) || 
+                          log.last_message.toLowerCase().includes(searchTerm.toLowerCase());
       const matchesFilter = filter === "all" || log.status === filter;
       return matchesSearch && matchesFilter;
   });
@@ -161,14 +161,14 @@ export default function AdminChatLogs() {
                 </div>
                 <div>
                    <div className="flex items-center gap-3 mb-1">
-                      <span className="text-white font-bold tracking-tight">{log.userEmail}</span>
+                      <span className="text-white font-bold tracking-tight">{log.user_email}</span>
                       <span className="text-[10px] font-black text-slate-600 uppercase tracking-widest flex items-center gap-1">
                           <Clock size={10} />
-                          {log.createdAt ? new Date(log.createdAt).toLocaleString('id-ID') : 'Baru saja'}
+                          {log.created_at ? new Date(log.created_at).toLocaleString('id-ID') : 'Baru saja'}
                       </span>
                    </div>
                    <p className="text-slate-400 font-bold text-sm bg-white/5 p-3 rounded-xl border border-white/5 mt-2 italic shadow-inner">
-                      "{log.lastMessage}"
+                      "{log.last_message}"
                    </p>
                 </div>
             </div>

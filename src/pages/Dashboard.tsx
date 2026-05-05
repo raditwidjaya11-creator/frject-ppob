@@ -56,7 +56,7 @@ export default function Dashboard() {
       const { data, error } = await supabase
         .from('transactions')
         .select('*')
-        .eq('userId', profile.uid)
+        .eq('user_id', profile.uid)
         .eq('status', 'success');
       
       if (data) {
@@ -64,7 +64,7 @@ export default function Dashboard() {
         let expenses = 0;
         data.forEach(d => {
           profit += (d.markup || 0);
-          expenses += (d.totalPrice || 0);
+          expenses += (d.total_price || 0);
         });
         setUserStats(prev => ({ ...prev, totalProfit: profit, totalExpenses: expenses }));
       }
@@ -74,8 +74,8 @@ export default function Dashboard() {
       const { data, error } = await supabase
         .from('transactions')
         .select('*')
-        .eq('userId', profile.uid)
-        .order('createdAt', { ascending: false })
+        .eq('user_id', profile.uid)
+        .order('created_at', { ascending: false })
         .limit(5);
       
       if (data) {
@@ -89,7 +89,7 @@ export default function Dashboard() {
     // Subscribe to new transactions
     const channel = supabase
       .channel('dashboard-changes')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'transactions', filter: `userId=eq.${profile.uid}` }, () => {
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'transactions', filter: `user_id=eq.${profile.uid}` }, () => {
         fetchStats();
         fetchRecent();
       })
@@ -239,13 +239,13 @@ export default function Dashboard() {
                     <Smartphone size={18} />
                   </div>
                   <div>
-                    <h4 className="text-sm font-bold text-white mb-0.5 group-hover:text-emerald-400 transition-colors">{trx.productName}</h4>
-                    <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">{trx.targetAccount}</p>
+                    <h4 className="text-sm font-bold text-white mb-0.5 group-hover:text-emerald-400 transition-colors">{trx.product_name}</h4>
+                    <p className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">{trx.target_account}</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-4">
                   <div className="text-right">
-                    <p className="text-sm font-mono font-bold text-white leading-none mb-1">Rp {trx.totalPrice.toLocaleString("id-ID")}</p>
+                    <p className="text-sm font-mono font-bold text-white leading-none mb-1">Rp {trx.total_price.toLocaleString("id-ID")}</p>
                     <span className={`text-[9px] font-black uppercase tracking-tighter px-2 py-0.5 rounded ${trx.status === 'success' ? 'bg-emerald-500/10 text-emerald-400' : trx.status === 'failed' ? 'bg-rose-500/10 text-rose-400' : 'bg-amber-500/10 text-amber-500'}`}>
                       {trx.status}
                     </span>
@@ -272,7 +272,7 @@ export default function Dashboard() {
             <h4 className="text-xl font-bold text-white mb-6 leading-tight">Dapatkan komisi dari setiap transaksi mitra Anda.</h4>
             <div className="bg-white/5 rounded-2xl p-4 mb-6 border border-white/10 backdrop-blur-sm">
                <p className="text-[10px] uppercase font-bold text-indigo-400 tracking-widest mb-1">Kode Referral Anda</p>
-               <p className="text-2xl font-mono font-black text-white tracking-widest">{profile?.referralCode || "FORSDI-X"}</p>
+               <p className="text-2xl font-mono font-black text-white tracking-widest">{profile?.referral_code || "FORSDI-X"}</p>
             </div>
             <button className="w-full bg-white text-indigo-900 font-bold py-4 rounded-xl shadow-2xl hover:scale-[1.02] transition-all active:scale-95">
               Salin Kode Referral

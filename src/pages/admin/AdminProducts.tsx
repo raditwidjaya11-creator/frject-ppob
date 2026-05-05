@@ -11,6 +11,7 @@ import {
   Tag
 } from "lucide-react";
 import { Product } from "../../types";
+import { supabase } from "../../lib/supabase";
 
 export default function AdminProducts() {
   const [products, setProducts] = useState<Product[]>([]);
@@ -21,21 +22,47 @@ export default function AdminProducts() {
   const fetchProducts = async () => {
     setLoading(true);
     try {
-      const res = await axios.post("/api/digiflazz/pricelist");
-      const mapped = res.data.data.map((p: any) => ({
-        id: p.buyer_sku_code,
-        code: p.buyer_sku_code,
-        name: p.product_name,
-        category: p.category,
-        brand: p.brand,
-        type: p.type,
-        basePrice: p.price,
-        adminMarkup: markup,
-        status: p.buyer_product_status && p.seller_product_status ? "active" : "inactive"
-      }));
-      setProducts(mapped);
+      const { data, error } = await supabase
+        .from('products')
+        .select('*')
+        .order('category', { ascending: true });
+      
+      console.log("DATA PRODUCTS:", data);
+      console.log("ERROR:", error);
+
+      if (error) throw error;
+      setProducts(data || []);
     } catch (err) {
       console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const syncWithVendor = async () => {
+    setLoading(true);
+    try {
+      const res = await axios.post("/api/digiflazz/pricelist");
+      const mapped = res.data.data.map((p: any) => ({
+        vendor_code: p.buyer_sku_code,
+        name: p.product_name,
+        category: p.category,
+        vendor_price: p.price,
+        sell_price: p.price + markup,
+      }));
+
+      // Batch upsert to Supabase
+      const { error } = await supabase
+        .from('products')
+        .upsert(mapped, { onConflict: 'vendor_code' });
+      
+      if (error) throw error;
+      
+      alert("Berhasil sinkronisasi dengan vendor!");
+      fetchProducts();
+    } catch (err: any) {
+      console.error(err);
+      alert("Sinkronisasi gagal: " + err.message);
     } finally {
       setLoading(false);
     }
@@ -46,9 +73,8 @@ export default function AdminProducts() {
   }, []);
 
   const filteredProducts = products.filter(p => 
-    p.name.toLowerCase().includes(search.toLowerCase()) || 
-    p.category.toLowerCase().includes(search.toLowerCase()) ||
-    p.brand.toLowerCase().includes(search.toLowerCase())
+    p.name?.toLowerCase().includes(search.toLowerCase()) || 
+    p.category?.toLowerCase().includes(search.toLowerCase())
   );
 
   return (
@@ -75,6 +101,14 @@ export default function AdminProducts() {
                className="pl-10 pr-4 py-2 bg-gray-50 border-none rounded-xl text-sm focus:ring-2 focus:ring-brand-primary transition-all w-64 font-medium"
              />
            </div>
+           <button 
+             onClick={syncWithVendor}
+             disabled={loading}
+             className="flex items-center gap-2 px-4 py-2 bg-brand-primary text-white rounded-xl text-sm font-bold hover:bg-brand-primary/90 transition-all disabled:opacity-50"
+           >
+             <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
+             Sync Vendor
+           </button>
            <button 
              onClick={fetchProducts}
              className="p-2.5 bg-gray-50 text-gray-400 hover:text-brand-primary hover:bg-brand-primary/5 rounded-xl transition-all"
@@ -144,27 +178,29 @@ export default function AdminProducts() {
                 </thead>
                 <tbody className="divide-y divide-gray-50">
                   {loading ? (
-                    <tr><td colSpan={5} className="px-6 py-12 text-center text-gray-400 font-medium">Memuat data vendor...</td></tr>
+                    <tr><td colSpan={5} className="px-6 py-12 text-center text-gray-400 font-medium">Memuat data produk...</td></tr>
+                  ) : filteredProducts.length === 0 ? (
+                    <tr><td colSpan={5} className="px-6 py-12 text-center text-gray-400 font-medium">Tidak ada produk ditemukan</td></tr>
                   ) : filteredProducts.map((p) => (
-                    <tr key={p.code} className="hover:bg-gray-50/50 transition-colors">
+                    <tr key={p.id || p.vendor_code} className="hover:bg-gray-50/50 transition-colors">
                       <td className="px-6 py-4">
-                        <p className="text-sm font-bold text-gray-900">{p.name}</p>
-                        <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">{p.code}</p>
+                        <p className="text-sm font-bold text-gray-900">{p.name || "-"}</p>
+                        <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">{p.vendor_code || "-"}</p>
                       </td>
                       <td className="px-6 py-4">
                         <span className="px-2.5 py-1 bg-gray-100 text-gray-500 rounded-lg text-[10px] font-bold uppercase tracking-widest">
-                          {p.category}
+                          {p.category || "-"}
                         </span>
                       </td>
                       <td className="px-6 py-4 text-right">
-                        <p className="text-sm font-medium text-gray-400">Rp {p.basePrice.toLocaleString()}</p>
+                        <p className="text-sm font-medium text-gray-400">Rp {p.vendor_price?.toLocaleString() || 0}</p>
                       </td>
                       <td className="px-6 py-4 text-right">
-                        <p className="text-sm font-bold text-brand-primary">Rp {(p.basePrice + markup).toLocaleString()}</p>
+                        <p className="text-sm font-bold text-brand-primary">Rp {p.sell_price?.toLocaleString() || 0}</p>
                       </td>
                       <td className="px-6 py-4 text-center">
                          <div className="flex justify-center">
-                            {p.status === "active" ? (
+                            {(p.status === "active" || !p.status) ? (
                               <CheckCircle size={18} className="text-green-500" />
                             ) : (
                               <XCircle size={18} className="text-red-400" />

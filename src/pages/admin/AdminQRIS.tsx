@@ -28,7 +28,7 @@ export default function AdminQRIS() {
     const { data } = await supabase
       .from('payment_qris')
       .select('*')
-      .order('createdAt', { ascending: false });
+      .order('created_at', { ascending: false });
     
     if (data) {
       setQrisList(data as QRISPayment[]);
@@ -92,11 +92,11 @@ export default function AdminQRIS() {
       if (!urlData.publicUrl) throw new Error("Gagal mendapatkan URL publik.");
 
       await supabase.from('payment_qris').insert([{
-        imageUrl: urlData.publicUrl,
-        storagePath: filePath,
-        isActive: qrisList.length === 0, // Make primary if first one
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString()
+        image_url: urlData.publicUrl,
+        storage_path: filePath,
+        is_active: qrisList.length === 0, // Make primary if first one
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString()
       }]);
 
       showNotification("QRIS berhasil diunggah");
@@ -114,13 +114,13 @@ export default function AdminQRIS() {
       const { error } = await supabase
         .from('payment_qris')
         .update({
-          isActive: !qris.isActive,
-          updatedAt: new Date().toISOString()
+          is_active: !qris.is_active,
+          updated_at: new Date().toISOString()
         })
         .eq('id', qris.id);
       
       if (error) throw error;
-      showNotification(`QRIS ${!qris.isActive ? 'diaktifkan' : 'dinonaktifkan'}`);
+      showNotification(`QRIS ${!qris.is_active ? 'diaktifkan' : 'dinonaktifkan'}`);
     } catch (err: any) {
       showNotification("Gagal mengubah status: " + err.message, "error");
     }
@@ -129,11 +129,11 @@ export default function AdminQRIS() {
   const handleDelete = async (qris: any) => {
     if (!window.confirm("Apakah Anda yakin ingin menghapus QRIS ini?")) return;
     try {
-      // Delete from storage if storagePath exists
-      if (qris.storagePath) {
+      // Delete from storage if storage_path exists
+      if (qris.storage_path) {
         await supabase.storage
           .from('qris')
-          .remove([qris.storagePath])
+          .remove([qris.storage_path])
           .catch(e => console.error("Storage delete error:", e));
       }
 
@@ -235,7 +235,7 @@ export default function AdminQRIS() {
                 >
                     <div className="aspect-square relative overflow-hidden bg-white">
                         <img 
-                            src={qris.imageUrl} 
+                            src={qris.image_url} 
                             alt="QRIS" 
                             className="w-full h-full object-contain p-4 group-hover:scale-105 transition-transform duration-500"
                         />
@@ -243,12 +243,12 @@ export default function AdminQRIS() {
                              <button 
                                 onClick={() => toggleStatus(qris)}
                                 className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-[10px] uppercase font-black tracking-widest transition-all shadow-lg ${
-                                    qris.isActive 
+                                    qris.is_active 
                                     ? "bg-emerald-500 text-white" 
                                     : "bg-slate-900 text-slate-400 border border-white/10"
                                 }`}
                             >
-                                {qris.isActive ? (
+                                {qris.is_active ? (
                                     <><CheckCircle size={12} /> Aktif</>
                                 ) : (
                                     <><XCircle size={12} /> Nonaktif</>
@@ -259,11 +259,11 @@ export default function AdminQRIS() {
                     <div className="p-6 space-y-4">
                         <div className="flex items-center justify-between text-[10px] font-black text-slate-500 uppercase tracking-widest">
                             <span>Diunggah pada</span>
-                            <span>{qris.createdAt?.toDate ? qris.createdAt.toDate().toLocaleDateString('id-ID') : 'Baru saja'}</span>
+                            <span>{qris.created_at ? new Date(qris.created_at).toLocaleDateString('id-ID') : 'Baru saja'}</span>
                         </div>
                         <div className="flex grid grid-cols-2 gap-3">
                              <a 
-                                href={qris.imageUrl} 
+                                href={qris.image_url} 
                                 target="_blank" 
                                 rel="noreferrer"
                                 className="flex items-center justify-center gap-2 bg-white/5 hover:bg-white/10 text-white py-3 rounded-xl transition-all text-xs"

@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from "react";
 import { useSearchParams, useNavigate, Navigate } from "react-router-dom";
-import axios from "axios";
 import { 
   Smartphone, 
   Lightbulb, 
@@ -50,100 +49,87 @@ export default function Transaction() {
   const fetchProducts = async () => {
     setLoading(true);
     try {
-      const res = await axios.post("/api/digiflazz/pricelist");
-      const mapped = res.data.data.map((p: any) => ({
-        code: p.buyer_sku_code,
-        name: p.product_name,
-        category: p.category,
-        brand: p.brand,
-        type: p.type,
-        basePrice: p.price,
-        adminMarkup: 500, // Default admin markup
-        status: p.buyer_product_status && p.seller_product_status ? "active" : "inactive"
-      }));
-      setProducts(mapped);
+      const { data, error } = await supabase
+        .from('products')
+        .select('*')
+        .eq('status', 'active');
+      
+      if (error) throw error;
+      if (data) {
+        setProducts(data as Product[]);
+      }
     } catch (err) {
       console.error(err);
-      setError("Gagal memuat produk.");
+      setError("Gagal memuat produk dari database.");
     } finally {
       setLoading(false);
     }
   };
 
   const filteredProducts = products.filter(p => 
-    p.category.toLowerCase().includes(category.toLowerCase()) &&
-    p.name.toLowerCase().includes(search.toLowerCase()) &&
-    p.status === "active"
+    p.category?.toLowerCase().includes(category.toLowerCase()) &&
+    p.name?.toLowerCase().includes(search.toLowerCase()) &&
+    (p.status === "active" || !p.status)
   );
 
   const handleTransaction = async () => {
-    if (!selectedProduct || !customerNo) return;
+    if (!selectedProduct || !customerNo || loading) return;
     if (!profile?.uid) return;
-
-    const totalPrice = selectedProduct.basePrice + selectedProduct.adminMarkup + (profile.markup || 0);
-    
-    if ((balance?.amount || 0) < totalPrice) {
-      setError("Saldo tidak cukup.");
-      return;
-    }
 
     setLoading(true);
     setError("");
-    const refId = `FORS-${Date.now()}`;
 
     try {
-      // 1. Send to Digiflazz via proxy
-      const res = await axios.post("/api/digiflazz/transaction", {
-        sku: selectedProduct.code,
-        customer_no: customerNo,
-        ref_id: refId
-      });
-
-      const responseData = res.data.data;
-
-      // 2. Log to Supabase
-      const trxData: any = {
-        userId: profile.uid,
-        productId: selectedProduct.code,
-        productName: selectedProduct.name,
-        category: selectedProduct.category,
-        targetAccount: customerNo,
-        basePrice: selectedProduct.basePrice,
-        adminFee: selectedProduct.adminMarkup,
-        markup: profile.markup || 0,
-        totalPrice: totalPrice,
-        status: responseData.status === "Gagal" ? "failed" : "pending",
-        refId: refId,
-        vendorRef: responseData.sn || "",
-        sn: responseData.sn || "",
-        message: responseData.message || "",
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString()
-      };
-
-      const { error: trxError } = await supabase.from('transactions').insert([trxData]);
-      if (trxError) throw trxError;
-
-      // 3. Deduct Balance if pending/success
-      if (responseData.status !== "Gagal") {
-        // Use RPC for atomic decrement if available, or simple update
-        const { error: balanceError } = await supabase
-          .from('balances')
-          .update({ 
-            amount: (balance?.amount || 0) - totalPrice,
-            updatedAt: new Date().toISOString()
-          })
-          .eq('userId', profile.uid);
-        
-        if (balanceError) throw balanceError;
-        setSuccess(true);
-      } else {
-        setError(responseData.message || "Transaksi gagal dari vendor.");
+      // Cooldown check (local only)
+      const lastOrder = localStorage.getItem('last_order_time');
+      if (lastOrder && Date.now() - parseInt(lastOrder) < 5000) {
+        setError("Harap tunggu sebentar sebelum membuat pesanan baru.");
+        setLoading(false);
+        return;
       }
 
-    } catch (err) {
+      // 1. Create Order in Supabase
+      const { data, error: rpcError } = await supabase.rpc('create_order', {
+        p_product_code: selectedProduct.vendor_code,
+        p_target: customerNo,
+        p_payment_type: 'tripay'
+      });
+
+      if (rpcError) {
+        setError(rpcError.message);
+        return;
+      }
+
+      const orderId = (data as any).order_id;
+      localStorage.setItem('last_order_time', Date.now().toString());
+
+      // 2. Create Tripay Payment
+      const paymentRes = await fetch('/api/payment/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+          orderId: orderId,
+          method: 'BRIVA' // Example: you could let user select this
+        })
+      });
+
+      const paymentData = await paymentRes.json();
+
+      if (!paymentRes.ok) {
+        setError(paymentData.error || "Gagal membuat pembayaran Tripay");
+        return;
+      }
+
+      // 3. Redirect to Tripay Checkout
+      if (paymentData.checkout_url) {
+        window.location.href = paymentData.checkout_url;
+      } else {
+        setSuccess(true);
+      }
+
+    } catch (err: any) {
       console.error(err);
-      setError("Terjadi kesalahan sistem.");
+      setError("Terjadi kesalahan sistem saat memproses pesanan.");
     } finally {
       setLoading(false);
     }
@@ -210,24 +196,24 @@ export default function Transaction() {
                     <div className="col-span-full text-center py-12 text-slate-500 text-sm font-medium">Memuat daftar produk...</div>
                   ) : filteredProducts.length > 0 ? filteredProducts.map((p) => (
                     <div
-                      key={p.code}
+                      key={p.id || p.vendor_code}
                       onClick={() => setSelectedProduct(p)}
                       className={`p-5 rounded-2xl border transition-all duration-300 group ${
-                        selectedProduct?.code === p.code 
+                        selectedProduct?.vendor_code === p.vendor_code 
                           ? "border-indigo-500 bg-indigo-500/10 shadow-lg shadow-indigo-500/10" 
                           : "border-white/5 bg-white/5 hover:bg-white/10 hover:border-white/10"
                       }`}
                     >
                       <div className="flex justify-between items-start mb-2">
-                        <span className={`text-sm font-bold transition-colors ${selectedProduct?.code === p.code ? "text-white" : "text-slate-300 group-hover:text-white"}`}>{p.name}</span>
-                        <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center transition-colors ${selectedProduct?.code === p.code ? "border-indigo-500 bg-indigo-500" : "border-slate-700"}`}>
-                           {selectedProduct?.code === p.code && <div className="w-1.5 h-1.5 bg-white rounded-full" />}
+                        <span className={`text-sm font-bold transition-colors ${selectedProduct?.vendor_code === p.vendor_code ? "text-white" : "text-slate-300 group-hover:text-white"}`}>{p.name}</span>
+                        <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center transition-colors ${selectedProduct?.vendor_code === p.vendor_code ? "border-indigo-500 bg-indigo-500" : "border-slate-700"}`}>
+                           {selectedProduct?.vendor_code === p.vendor_code && <div className="w-1.5 h-1.5 bg-white rounded-full" />}
                         </div>
                       </div>
                       <div className="flex justify-between items-end">
-                        <span className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">{p.brand}</span>
+                        <span className="text-[10px] text-slate-500 font-bold uppercase tracking-widest">{p.category}</span>
                         <span className="text-sm font-mono font-bold text-indigo-400">
-                          Rp {(p.basePrice + p.adminMarkup + (profile?.markup || 0)).toLocaleString("id-ID")}
+                          Rp {(p.sell_price + (profile?.markup || 0)).toLocaleString("id-ID")}
                         </span>
                       </div>
                     </div>
@@ -296,16 +282,16 @@ export default function Transaction() {
                         <p className="text-sm font-bold text-white truncate">{customerNo || "-"}</p>
                       </div>
                       <div className="bg-white/5 p-4 rounded-2xl border border-white/5">
-                        <p className="text-[10px] uppercase font-bold text-slate-500 tracking-widest mb-1">Biaya</p>
-                        <p className="text-sm font-bold text-white">Rp {(selectedProduct.adminMarkup + (profile?.markup || 0)).toLocaleString("id-ID")}</p>
+                        <p className="text-[10px] uppercase font-bold text-slate-500 tracking-widest mb-1">Markup</p>
+                        <p className="text-sm font-bold text-white">Rp {(profile?.markup || 0).toLocaleString("id-ID")}</p>
                       </div>
                     </div>
                   </div>
-
+ 
                   <div className="flex justify-between items-center py-4 bg-indigo-500/10 px-6 rounded-2xl border border-indigo-500/20">
                     <span className="text-white font-bold tracking-tight">Total Bayar</span>
                     <span className="text-2xl font-mono font-black text-white">
-                      Rp {(selectedProduct.basePrice + selectedProduct.adminMarkup + (profile?.markup || 0)).toLocaleString("id-ID")}
+                      Rp {(selectedProduct.sell_price + (profile?.markup || 0)).toLocaleString("id-ID")}
                     </span>
                   </div>
 

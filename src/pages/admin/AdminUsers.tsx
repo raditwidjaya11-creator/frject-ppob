@@ -16,7 +16,7 @@ export default function AdminUsers() {
   };
 
   const fetchTopups = async () => {
-    const { data } = await supabase.from('topups').select('*').order('createdAt', { ascending: false });
+    const { data } = await supabase.from('topups').select('*').order('created_at', { ascending: false });
     if (data) setTopups(data as any[]);
   };
 
@@ -59,7 +59,7 @@ export default function AdminUsers() {
       const { data: balanceData, error: fetchError } = await supabase
         .from('balances')
         .select('amount')
-        .eq('userId', topup.userId)
+        .eq('user_id', topup.user_id)
         .single();
       
       if (fetchError) throw fetchError;
@@ -69,9 +69,9 @@ export default function AdminUsers() {
         .from('balances')
         .update({
           amount: (balanceData?.amount || 0) + topup.amount,
-          updatedAt: new Date().toISOString()
+          updated_at: new Date().toISOString()
         })
-        .eq('userId', topup.userId);
+        .eq('user_id', topup.user_id);
 
       if (balanceError) throw balanceError;
 
@@ -99,7 +99,7 @@ export default function AdminUsers() {
 
   const filteredUsers = users.filter(u => 
     u.email?.toLowerCase().includes(search.toLowerCase()) || 
-    u.displayName?.toLowerCase().includes(search.toLowerCase())
+    u.display_name?.toLowerCase().includes(search.toLowerCase())
   );
 
   return (
@@ -157,10 +157,10 @@ export default function AdminUsers() {
                         <td className="px-6 py-4">
                           <div className="flex items-center gap-3">
                             <div className="w-9 h-9 rounded-full bg-brand-primary/10 text-brand-primary flex items-center justify-center font-bold">
-                               {u.displayName?.charAt(0)}
+                               {u.display_name?.charAt(0)}
                             </div>
                             <div>
-                               <p className="text-sm font-bold text-gray-900">{u.displayName}</p>
+                               <p className="text-sm font-bold text-gray-900">{u.display_name}</p>
                                <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest">UID: {u.uid.substring(0, 8)}</p>
                             </div>
                           </div>
@@ -173,7 +173,7 @@ export default function AdminUsers() {
                               </div>
                               <div className="flex items-center gap-2 text-gray-500">
                                  <Phone size={12} />
-                                 <span className="text-xs font-medium">{u.phoneNumber || "-"}</span>
+                                 <span className="text-xs font-medium">{u.phone_number || "-"}</span>
                               </div>
                            </div>
                         </td>
@@ -225,8 +225,8 @@ export default function AdminUsers() {
                           • {t.status}
                        </span>
                     </div>
-                    <p className="text-xs text-gray-500 font-medium">Pengguna: {t.userId}</p>
-                    <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest mt-1">Metode: {t.paymentMethod}</p>
+                    <p className="text-xs text-gray-500 font-medium">Pengguna: {t.user_id}</p>
+                    <p className="text-[10px] text-gray-400 font-bold uppercase tracking-widest mt-1">Metode: {t.payment_method}</p>
                   </div>
                 </div>
 

@@ -3,35 +3,32 @@ export type UserRole = "super_admin" | "admin" | "mitra" | "user";
 export interface UserProfile {
   uid: string;
   email: string;
-  displayName: string;
-  phoneNumber?: string;
+  display_name: string;
+  phone_number?: string;
   role: UserRole;
-  referredBy?: string;
-  referralCode?: string;
-  createdAt: any;
-  updatedAt: any;
-  isActive: boolean;
+  referred_by?: string;
+  referral_code?: string;
+  created_at: any;
+  updated_at: any;
+  is_active: boolean;
   markup?: number;
 }
 
 export interface Balance {
-  userId: string;
+  user_id: string;
   amount: number;
   currency: string;
-  updatedAt: any;
+  updated_at: any;
 }
 
 export interface Product {
-  id?: string;
-  code: string;
+  id: string;
+  vendor_code: string;
   name: string;
   category: string;
-  brand: string;
-  type: string;
-  basePrice: number;
-  adminMarkup: number;
-  status: "active" | "inactive";
-  desc?: string;
+  vendor_price: number;
+  sell_price: number;
+  status?: "active" | "inactive";
 }
 
 export interface FAQItem {
@@ -50,58 +47,60 @@ export interface ChatMessage {
 
 export interface ChatLog {
   id?: string;
-  userId?: string;
-  userEmail?: string;
-  lastMessage: string;
+  user_id?: string;
+  user_email?: string;
+  last_message: string;
   status: "unanswered" | "replied";
-  createdAt: any;
+  created_at: any;
 }
 
 export interface PaymentMethod {
   id: string;
-  bankName: string;
-  accountNumber: string;
-  accountHolder: string;
-  isActive: boolean;
-  createdAt: any;
-  updatedAt: any;
+  bank_name: string;
+  account_number: string;
+  account_holder: string;
+  is_active: boolean;
+  created_at: any;
+  updated_at: any;
 }
 
 export interface QRISPayment {
   id: string;
-  imageUrl: string;
-  isActive: boolean;
-  createdAt: any;
-  updatedAt: any;
+  image_url: string;
+  is_active: boolean;
+  created_at: any;
+  updated_at: any;
+  storage_path?: string;
 }
 
 export interface Transaction {
   id?: string;
-  userId: string;
-  productId: string;
-  productName: string;
+  user_id: string;
+  product_id: string;
+  product_name: string;
   category: string;
-  targetAccount: string;
-  basePrice: number;
-  adminFee: number;
+  target_account: string;
+  base_price: number;
+  admin_fee: number;
   markup: number;
-  totalPrice: number;
+  total_price: number;
   status: "pending" | "processing" | "success" | "failed" | "refunding";
-  refId: string;
-  vendorRef?: string;
+  ref_id: string;
+  vendor_ref?: string;
   sn?: string;
   message?: string;
-  createdAt: any;
-  updatedAt: any;
+  created_at: any;
+  updated_at: any;
 }
 
 export interface Topup {
   id?: string;
-  userId: string;
+  user_id: string;
+  user_name?: string;
   amount: number;
-  paymentMethod: string;
+  payment_method: string;
   status: "pending" | "approved" | "rejected";
-  proofImg?: string;
-  adminNote?: string;
-  createdAt: any;
+  proof_img?: string;
+  admin_note?: string;
+  created_at: any;
 }
